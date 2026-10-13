@@ -1,6 +1,6 @@
 # import json
 
-from db.models import CodeChunk, GraphEdge, GraphNode
+from db.models import CodeChunk, Graph, GraphEdge
 
 
 def serialize_chunk(chunk: CodeChunk) -> dict:
@@ -11,43 +11,11 @@ def deserialize_chunk(data: dict) -> CodeChunk:
     return CodeChunk(**data)
 
 
-def serialize_graph(graph):
-    serialized = {}
-
-    for fqn, node in graph.items():
-        serialized[fqn] = {
-            "fqn": node.fqn,
-            "node_type": node.node_type,
-            "calls": [
-                {
-                    "target": edge.target,
-                    "edge_type": edge.edge_type,
-                    "weight": edge.weight,
-                }
-                for edge in node.calls
-            ],
-            "called_by": [
-                {
-                    "target": edge.target,
-                    "edge_type": edge.edge_type,
-                    "weight": edge.weight,
-                }
-                for edge in node.called_by
-            ],
-        }
-
-    return serialized
+def serialize_graph(graph: Graph) -> dict:
+    """Serialize a Graph instance to a dictionary."""
+    return graph.to_serializable()
 
 
-def deserialize_graph(data):
-    graph = {}
-
-    for fqn, node_data in data.items():
-        graph[fqn] = GraphNode(
-            fqn=node_data["fqn"],
-            node_type=node_data["node_type"],
-            calls=[GraphEdge(**edge) for edge in node_data["calls"]],
-            called_by=[GraphEdge(**edge) for edge in node_data["called_by"]],
-        )
-
-    return graph
+def deserialize_graph(data: dict) -> Graph:
+    """Deserialize a dictionary to a Graph instance."""
+    return Graph.from_serializable(data)

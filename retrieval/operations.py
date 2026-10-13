@@ -1,4 +1,4 @@
-from retrieval.tokenize import tokenize
+from retrieval.tokenizer import tokenize
 
 # =========================================================
 # Operation Vocabulary

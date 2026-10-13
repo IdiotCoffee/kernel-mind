@@ -1,6 +1,6 @@
 import math
 
-from db.models import GraphNode
+from db.models import Graph
 from retrieval.finetuning import (
     CONNECTIVITY_WEIGHT,
     DEPTH_PENALTY,
@@ -13,39 +13,7 @@ from retrieval.finetuning import (
 from retrieval.operations import (
     compute_operation_match_score,
 )
-from retrieval.tokenize import tokenize
-
-# =========================================================
-# Tokenization
-# =========================================================
-
-
-def compute_weighted_connectivity(node) -> float:
-    outgoing = sum(edge.weight for edge in node.calls)
-
-    incoming = sum(edge.weight for edge in node.called_by)
-
-    return outgoing + incoming
-
-
-def compute_query_overlap(
-    query: str,
-    fqn: str,
-) -> float:
-    """
-    Computes lexical overlap between:
-    - user query
-    - fully-qualified symbol name
-    """
-
-    query_tokens = set(tokenize(query))
-
-    symbol_tokens = set(tokenize(fqn))
-
-    overlap = query_tokens.intersection(symbol_tokens)
-
-    return len(overlap) * QUERY_MATCH_WEIGHT
-
+from retrieval.tokenizer import tokenize
 
 # =========================================================
 # Base Graph Node Scoring
@@ -53,7 +21,8 @@ def compute_query_overlap(
 
 
 def score_node(
-    node: GraphNode,
+    graph: Graph,
+    fqn: str,
     depth: int,
     query: str,
 ) -> float:
@@ -66,14 +35,18 @@ def score_node(
     - traversal prioritization
     """
 
+    if fqn not in graph.nodes:
+        return 0.0
+
     score = 0.0
 
     # -----------------------------------------------------
     # Node Type Weight
     # -----------------------------------------------------
 
+    node_type = graph.get_node_type(fqn)
     score += TYPE_WEIGHTS.get(
-        node.node_type,
+        node_type,
         0.5,
     )
 
@@ -86,8 +59,7 @@ def score_node(
     # - graph gravity wells
     # -----------------------------------------------------
 
-    # connectivity = len(node.calls) + len(node.called_by)
-    connectivity = compute_weighted_connectivity(node)
+    connectivity = graph.compute_weighted_connectivity(fqn)
 
     connectivity_score = math.log1p(connectivity)
 
@@ -99,7 +71,7 @@ def score_node(
 
     score += compute_query_overlap(
         query=query,
-        fqn=node.fqn,
+        fqn=fqn,
     )
     # -----------------------------------------------------
     # Operation-aware anchoring
@@ -107,7 +79,7 @@ def score_node(
 
     score += compute_operation_match_score(
         query=query,
-        fqn=node.fqn,
+        fqn=fqn,
     )
 
     # -----------------------------------------------------

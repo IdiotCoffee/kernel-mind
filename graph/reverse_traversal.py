@@ -1,11 +1,11 @@
-from typing import Dict, List, Set
+from typing import List, Set
 
-from db.models import GraphNode
+from db.models import Graph
 
 
 def traverse_callers(
     start_fqn: str,
-    graph: Dict[str, GraphNode],
+    graph: Graph,
     max_depth: int = 5,
 ) -> List[dict]:
 
@@ -27,9 +27,7 @@ def traverse_callers(
 
         visited.add(current_fqn)
 
-        node = graph.get(current_fqn)
-
-        if not node:
+        if current_fqn not in graph.nodes:
             return
 
         current_path = path + [current_fqn]
@@ -39,12 +37,12 @@ def traverse_callers(
                 "fqn": current_fqn,
                 "depth": depth,
                 "path": current_path,
-                "type": node.node_type,
+                "type": graph.get_node_type(current_fqn),
             }
         )
-        for edge in node.called_by:
+        for edge in graph.get_called_by(current_fqn):
             dfs(
-                current_fqn=edge.target,
+                current_fqn=edge["target"],
                 depth=depth + 1,
                 path=current_path,
             )

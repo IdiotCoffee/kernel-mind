@@ -1,9 +1,9 @@
-from typing import Dict, List
+from typing import List
 
 from db.models import (
     CodeChunk,
+    Graph,
     GraphEdge,
-    GraphNode,
 )
 from graph.resolve_calls import (
     resolve_all_calls,
@@ -78,7 +78,7 @@ def classify_edge(call: str):
 
 def build_graph(
     chunks: List[CodeChunk],
-) -> Dict[str, GraphNode]:
+) -> Graph:
 
     # -------------------------------------------------
     # Resolve Calls FIRST
@@ -92,18 +92,14 @@ def build_graph(
     # Build Graph
     # -------------------------------------------------
 
-    graph: Dict[str, GraphNode] = {}
+    graph = Graph()
 
     # -------------------------------------------------
-    # PASS 1 — Build nodes
+    # PASS 1 — Build nodes with weighted calls
     # -------------------------------------------------
 
     for chunk in chunks:
         weighted_calls = []
-
-        # ---------------------------------------------
-        # Debug visibility
-        # ---------------------------------------------
 
         for call in chunk.calls:
             edge_type, edge_weight = classify_edge(call)
@@ -116,80 +112,26 @@ def build_graph(
                 )
             )
 
-        graph[chunk.fqn] = GraphNode(
-            fqn=chunk.fqn,
-            node_type=chunk.type,
-            calls=weighted_calls,
-        )
-
-    # -------------------------------------------------
-    # PASS 2 — Reverse edges
-    # -------------------------------------------------
-
-    for node in graph.values():
-        for edge in node.calls:
-            if edge.target in graph:
-                graph[edge.target].called_by.append(
-                    GraphEdge(
-                        target=node.fqn,
-                        edge_type=edge.edge_type,
-                        weight=edge.weight,
-                    )
-                )
-
-    # -------------------------------------------------
-    # Debug Check
-    # -------------------------------------------------
-
-    # print("\nGRAPH BUILD CHECK\n")
-
-    # found = False
-
-    # for node in graph.values():
-    #     if node.calls or node.called_by:
-    #         print(f"NODE: {node.fqn}")
-
-    #         print("\nCALLS:")
-
-    #         for edge in node.calls[:10]:
-    #             print(f"  -> {edge.target} [{edge.edge_type}] (w={edge.weight})")
-
-    #         print("\nCALLED BY:")
-
-    #         for edge in node.called_by[:10]:
-    #             print(f"  <- {edge.target} [{edge.edge_type}] (w={edge.weight})")
-
-    #         found = True
-
-    #         break
-
-    # if not found:
-    #     print("No connected graph nodes found.")
+        graph.add_node_from_chunk(chunk, weighted_calls)
 
     # -------------------------------------------------
     # Connectivity Stats
     # -------------------------------------------------
 
     connected_nodes = 0
-
     total_edges = 0
 
-    for node in graph.values():
-        edge_count = len(node.calls) + len(node.called_by)
-
+    for fqn in graph.nodes:
+        edge_count = graph.get_degree(fqn)
         if edge_count > 0:
             connected_nodes += 1
-
             total_edges += edge_count
 
     print("\nGRAPH STATS\n")
 
-    print(f"Total nodes: {len(graph)}")
-
+    print(f"Total nodes: {len(graph.nodes)}")
     print(f"Connected nodes: {connected_nodes}")
-
     print(f"Total edges: {total_edges}")
-
     print()
 
     return graph

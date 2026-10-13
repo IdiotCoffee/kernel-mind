@@ -1,5 +1,6 @@
 import os
 import shutil
+import torch
 
 from chat.chat_session import (
     start_chat_session,
@@ -15,15 +16,23 @@ from indexing.build_repository import (
 )
 from utils.tui_helpers import extract_repo_name, load_chunks
 
+
 # =====================================================
 # Config
 # =====================================================
 
 DEFAULT_REPO = "https://github.com/fastapi/full-stack-fastapi-template"
 
-DEVICE = "cuda"
+# Auto-detect device
+DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
 
 REBUILD = True
+
+
+def get_device() -> str:
+    """Get the compute device, auto-detecting CUDA availability."""
+    return "cuda" if torch.cuda.is_available() else "cpu"
+
 
 # =====================================================
 # Main
@@ -96,11 +105,14 @@ def main():
 
     graph = build_graph(chunks)
 
-    print(f"\nGraph nodes: {len(graph)}")
+    print(f"\nGraph nodes: {len(graph.nodes)}")
 
     # -------------------------------------------------
     # Build repository runtime
     # -------------------------------------------------
+
+    device = get_device()
+    print(f"\nUsing device: {device}")
 
     print("\nBuilding repository runtime...")
 
@@ -108,7 +120,7 @@ def main():
         repo_id=repo_name,
         chunks=chunks,
         graph=graph,
-        device=DEVICE,
+        device=device,
     )
 
     # -------------------------------------------------

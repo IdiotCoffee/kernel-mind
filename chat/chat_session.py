@@ -2,7 +2,7 @@ import os
 
 from dotenv import load_dotenv
 
-from generation.providers.sarvam_provider import SarvamProvider
+from generation.providers.factory import ProviderFactory, ProviderType
 from retrieval.pipeline import retrieve_context
 from routing.classifier import QueryClassifier
 from routing.executor import QueryExecutor
@@ -15,10 +15,10 @@ def start_chat_session(runtime):
     print(f"\nConnected to: {runtime.repo_id}\nType 'exit' to quit.\n")
 
     # =====================================================
-    # Provider
+    # Provider (using factory)
     # =====================================================
 
-    provider = SarvamProvider(api_key=os.getenv("SARVAM_API_KEY", ""))
+    provider = ProviderFactory.create_from_env()
 
     # =====================================================
     # Router

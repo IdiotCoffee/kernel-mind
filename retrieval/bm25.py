@@ -1,87 +1,9 @@
-import re
 from typing import List
 
 from rank_bm25 import BM25Okapi
 
 from db.models import CodeChunk
-
-STOPWORDS = {
-    "the",
-    "a",
-    "an",
-    "is",
-    "are",
-    "of",
-    "to",
-    "in",
-    "on",
-    "for",
-    "with",
-    "by",
-    "and",
-    "or",
-    "if",
-    "else",
-    "return",
-    "true",
-    "false",
-    "none",
-}
-
-
-def split_camel_case(text: str) -> str:
-
-    return re.sub(
-        r"([a-z])([A-Z])",
-        r"\1 \2",
-        text,
-    )
-
-
-def tokenize(text: str) -> List[str]:
-    """
-    Code-aware tokenizer.
-
-    Handles:
-    - camelCase
-    - snake_case
-    - dotted.module.paths
-    - symbols
-    - stopwords
-    """
-
-    text = split_camel_case(text)
-
-    text = text.lower()
-
-    # -----------------------------------
-    # Replace separators
-    # -----------------------------------
-
-    text = re.sub(
-        r"[._/()=:,\[\]{}<>+-]",
-        " ",
-        text,
-    )
-
-    tokens = text.split()
-
-    # -----------------------------------
-    # Remove stopwords
-    # -----------------------------------
-
-    cleaned = []
-
-    for token in tokens:
-        if token in STOPWORDS:
-            continue
-
-        if len(token) <= 1:
-            continue
-
-        cleaned.append(token)
-
-    return cleaned
+from retrieval.tokenizer import bm25_tokenize
 
 
 class BM25Retriever:
@@ -100,7 +22,7 @@ class BM25Retriever:
         for chunk in chunks:
             doc = self.build_document(chunk)
 
-            self.documents.append(tokenize(doc))
+            self.documents.append(bm25_tokenize(doc))
 
         # -----------------------------------
         # Initialize BM25
@@ -160,7 +82,7 @@ class BM25Retriever:
         top_k: int = 10,
     ) -> List[dict]:
 
-        tokenized_query = tokenize(query)
+        tokenized_query = bm25_tokenize(query)
 
         scores = self.bm25.get_scores(tokenized_query)
 

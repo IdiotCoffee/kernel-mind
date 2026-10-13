@@ -1,8 +1,53 @@
+from dataclasses import dataclass
 from generation.answer_generator import AnswerGenerator
 from retrieval.pipeline import retrieve_context
 from routing.confidence import compute_confidence
 from routing.modes import QueryMode
 from routing.traces import build_reasoning_trace
+
+
+@dataclass
+class RetrievalConfig:
+    """Configuration for retrieval parameters per query mode."""
+    retrieval_top_k: int
+    expansion_depth: int
+    expansion_nodes: int
+    final_top_k: int
+
+
+# Default retrieval configs per mode
+DEFAULT_RETRIEVAL_CONFIGS = {
+    QueryMode.WORKFLOW: RetrievalConfig(
+        retrieval_top_k=8,
+        expansion_depth=3,
+        expansion_nodes=35,
+        final_top_k=15,
+    ),
+    QueryMode.SYMBOL_LOOKUP: RetrievalConfig(
+        retrieval_top_k=5,
+        expansion_depth=1,
+        expansion_nodes=10,
+        final_top_k=5,
+    ),
+    QueryMode.ARCHITECTURE: RetrievalConfig(
+        retrieval_top_k=10,
+        expansion_depth=2,
+        expansion_nodes=40,
+        final_top_k=20,
+    ),
+    QueryMode.EXISTENCE_CHECK: RetrievalConfig(
+        retrieval_top_k=10,
+        expansion_depth=2,
+        expansion_nodes=25,
+        final_top_k=10,
+    ),
+    QueryMode.GENERAL_QA: RetrievalConfig(
+        retrieval_top_k=7,
+        expansion_depth=2,
+        expansion_nodes=20,
+        final_top_k=10,
+    ),
+}
 
 
 class QueryExecutor:
@@ -19,6 +64,7 @@ class QueryExecutor:
         self,
         runtime,
         provider,
+        retrieval_configs: dict = None,
     ):
 
         self.runtime = runtime
@@ -27,70 +73,29 @@ class QueryExecutor:
             provider=provider,
         )
 
+        self.retrieval_configs = retrieval_configs or DEFAULT_RETRIEVAL_CONFIGS
+
     # =====================================================
     # Execute Query
     # =====================================================
-    def execute_with_stream(
-        self,
-        query: str,
-        mode: QueryMode,
-    ):
-
-        if mode == QueryMode.WORKFLOW:
-            results = retrieve_context(
-                query=query,
-                runtime=self.runtime,
-                retrieval_top_k=8,
-                expansion_depth=3,
-                expansion_nodes=60,
-                final_top_k=15,
-            )
-
-        elif mode == QueryMode.SYMBOL_LOOKUP:
-            results = retrieve_context(
-                query=query,
-                runtime=self.runtime,
-                retrieval_top_k=5,
-                expansion_depth=1,
-                expansion_nodes=10,
-                final_top_k=5,
-            )
-
-        else:
-            results = retrieve_context(
-                query=query,
-                runtime=self.runtime,
-                retrieval_top_k=7,
-                expansion_depth=2,
-                expansion_nodes=20,
-                final_top_k=10,
-            )
-
-        confidence = compute_confidence(results)
-
-        trace = build_reasoning_trace(results)
-
-        stream = self.answer_generator.generate(
-            query=query,
-            results=results,
-            runtime=self.runtime,
-            stream=True,
-            mode=mode,
-            confidence=confidence,
-        )
-
-        return {
-            "results": results,
-            "confidence": confidence,
-            "trace": trace,
-            "stream": stream,
-        }
-
     def execute(
         self,
         query: str,
         mode: QueryMode,
+        stream: bool = True,
     ):
+        """
+        Execute a query with the given mode.
+        
+        Args:
+            query: User query string
+            mode: QueryMode for routing
+            stream: Whether to stream the response (default: True)
+        
+        Returns:
+            Dict with results, confidence, trace, and response (if stream=False)
+            or prints the response (if stream=True)
+        """
 
         # =================================================
         # CHAT MODE
@@ -98,159 +103,54 @@ class QueryExecutor:
 
         if mode == QueryMode.CHAT:
             print("Hello! Ask me questions about the repository.\n")
-
             return
 
-        # =================================================
-        # WORKFLOW MODE
-        #
-        # Deep graph traversal
-        # =================================================
+        # Get retrieval config for this mode
+        config = self.retrieval_configs.get(mode, DEFAULT_RETRIEVAL_CONFIGS[QueryMode.GENERAL_QA])
 
-        elif mode == QueryMode.WORKFLOW:
-            results = retrieve_context(
-                query=query,
-                runtime=self.runtime,
-                retrieval_top_k=8,
-                expansion_depth=3,
-                expansion_nodes=35,
-                final_top_k=15,
-            )
+        # Retrieve context
+        results = retrieve_context(
+            query=query,
+            runtime=self.runtime,
+            retrieval_top_k=config.retrieval_top_k,
+            expansion_depth=config.expansion_depth,
+            expansion_nodes=config.expansion_nodes,
+            final_top_k=config.final_top_k,
+        )
 
-            self.stream_answer(
-                query=query,
-                results=results,
-                mode=mode,
-            )
-
-            return
-
-        # =================================================
-        # SYMBOL LOOKUP MODE
-        #
-        # Minimal graph expansion
-        # =================================================
-
-        elif mode == QueryMode.SYMBOL_LOOKUP:
-            results = retrieve_context(
-                query=query,
-                runtime=self.runtime,
-                retrieval_top_k=5,
-                expansion_depth=1,
-                expansion_nodes=10,
-                final_top_k=5,
-            )
-
-            self.stream_answer(
-                query=query,
-                results=results,
-                mode=mode,
-            )
-
-            return
-
-        # =================================================
-        # ARCHITECTURE MODE
-        #
-        # Broader context exploration
-        # =================================================
-
-        elif mode == QueryMode.ARCHITECTURE:
-            results = retrieve_context(
-                query=query,
-                runtime=self.runtime,
-                retrieval_top_k=10,
-                expansion_depth=2,
-                expansion_nodes=40,
-                final_top_k=20,
-            )
-
-            self.stream_answer(
-                query=query,
-                results=results,
-                mode=mode,
-            )
-
-            return
-
-        # =================================================
-        # EXISTENCE CHECK MODE
-        # =================================================
-
-        elif mode == QueryMode.EXISTENCE_CHECK:
-            results = retrieve_context(
-                query=query,
-                runtime=self.runtime,
-                retrieval_top_k=10,
-                expansion_depth=2,
-                expansion_nodes=25,
-                final_top_k=10,
-            )
-
-            self.stream_answer(
-                query=query,
-                results=results,
-                mode=mode,
-            )
-
-            return
-
-        # =================================================
-        # GENERAL QA FALLBACK
-        # =================================================
-
-        else:
-            results = retrieve_context(
-                query=query,
-                runtime=self.runtime,
-                retrieval_top_k=7,
-                expansion_depth=2,
-                expansion_nodes=20,
-                final_top_k=10,
-            )
-
-            self.stream_answer(
-                query=query,
-                results=results,
-                mode=mode,
-            )
-
-    # =====================================================
-    # Streaming Helper
-    # =====================================================
-
-    def stream_answer(
-        self,
-        query,
-        results,
-        mode,
-    ):
-
-        print(f"\nGenerating {mode.value} response...\n")
+        # Compute confidence and trace
         confidence = compute_confidence(results)
         trace = build_reasoning_trace(results)
 
+        # Stream or return
+        if stream:
+            self._stream_response(query, results, mode, confidence, trace)
+        else:
+            return self._generate_response(query, results, mode, confidence, trace)
+
+    def _stream_response(
+        self,
+        query: str,
+        results,
+        mode: QueryMode,
+        confidence: dict,
+        trace: list,
+    ):
+        """Print streaming response to console."""
+
+        print(f"\nGenerating {mode.value} response...\n")
         print(f"[CONFIDENCE] {confidence['label']} ({confidence['score']})\n")
+        
         if trace:
             print("[REASONING TRACE]\n")
-
             for i, node in enumerate(trace):
-                short = node.split(".")[-1]
-
+                short = node["fqn"].split(".")[-1] if isinstance(node, dict) else node.split(".")[-1]
                 if i < len(trace) - 1:
                     print(f"{short} ->")
                 else:
                     print(short)
-
             print()
 
-        # stream = self.answer_generator.generate(
-        #     query=query,
-        #     results=results,
-        #     runtime=self.runtime,
-        #     stream=True,
-        #     mode=mode,
-        # )
         stream = self.answer_generator.generate(
             query=query,
             results=results,
@@ -264,3 +164,34 @@ class QueryExecutor:
             print(token, end="", flush=True)
 
         print("\n")
+
+    def _generate_response(
+        self,
+        query: str,
+        results,
+        mode: QueryMode,
+        confidence: dict,
+        trace: list,
+    ) -> dict:
+        """Generate response and return as dict (for API/web usage)."""
+        stream = self.answer_generator.generate(
+            query=query,
+            results=results,
+            runtime=self.runtime,
+            stream=False,
+            mode=mode,
+            confidence=confidence,
+        )
+
+        # If stream is a generator, consume it
+        if hasattr(stream, "__iter__") and not isinstance(stream, str):
+            response = "".join(stream)
+        else:
+            response = stream
+
+        return {
+            "results": results,
+            "confidence": confidence,
+            "trace": trace,
+            "response": response,
+        }

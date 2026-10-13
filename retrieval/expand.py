@@ -1,8 +1,8 @@
 import heapq
 import math
-from typing import Dict, List
+from typing import List
 
-from db.models import GraphNode
+from db.models import Graph
 from retrieval.operations import compute_operation_match_score
 from retrieval.rank import compute_query_overlap
 
@@ -36,7 +36,7 @@ def compute_weighted_connectivity(node) -> float:
 
 def expand_context(
     seed_results: List[dict],
-    graph: Dict[str, GraphNode],
+    graph: Graph,
     query: str,
     max_depth: int = 2,
     max_nodes: int = 25,
@@ -50,12 +50,6 @@ def expand_context(
         - depth decay
         - query-conditioned traversal boosts
 
-        This helprint(
-                        f"[EXPAND] "
-                        f"depth={depth} "
-                        f"score={round(propagated_score, 4)} "
-                        f"node={current_fqn}"
-                    )
     ps preserve:
         - workflow coherence
         - query locality
@@ -68,14 +62,6 @@ def expand_context(
 
     # -------------------------------------------------
     # Priority queue
-    # if DEBUG:
-    #     print(
-    #         f"[EXPAND] "
-    #         f"depth={depth} "
-    #         f"score={round(propagated_score, 4)} "
-    #         f"node={current_fqn}"
-    #     )
-
     # (-score, depth, fqn, propagated_score)
     # -------------------------------------------------
 
@@ -123,16 +109,14 @@ def expand_context(
 
         best_scores[current_fqn] = propagated_score
 
-        node = graph.get(current_fqn)
-
-        if not node:
+        if current_fqn not in graph.nodes:
             continue
 
         # -------------------------------------------------
         # Node degree
         # -------------------------------------------------
 
-        degree = compute_weighted_connectivity(node)
+        degree = graph.compute_weighted_connectivity(current_fqn)
 
         # -------------------------------------------------
         # Store expanded node
@@ -140,11 +124,11 @@ def expand_context(
 
         results.append(
             {
-                "fqn": node.fqn,
-                "type": node.node_type,
+                "fqn": current_fqn,
+                "type": graph.get_node_type(current_fqn),
                 "depth": depth,
-                "calls": node.calls,
-                "called_by": node.called_by,
+                "calls": graph.get_calls(current_fqn),
+                "called_by": graph.get_called_by(current_fqn),
                 "propagated_score": round(
                     propagated_score,
                     4,
@@ -177,14 +161,14 @@ def expand_context(
         # Forward execution flow
         # =================================================
 
-        for edge in node.calls:
+        for edge in graph.get_calls(current_fqn):
             # ---------------------------------------------
             # Operation-aware traversal gating
             # ---------------------------------------------
 
             operation_score = compute_operation_match_score(
                 query=query,
-                fqn=edge.target,
+                fqn=edge["target"],
             )
 
             # Strong mismatch:
@@ -202,7 +186,7 @@ def expand_context(
 
             query_overlap = compute_query_overlap(
                 query=query,
-                fqn=edge.target,
+                fqn=edge["target"],
             )
 
             query_multiplier = 1.0 + min(
@@ -216,7 +200,7 @@ def expand_context(
 
             edge_adjusted_score = (
                 propagated_score
-                * edge.weight
+                * edge["weight"]
                 * get_decay(depth + 1)
                 * query_multiplier
                 * mismatch_penalty
@@ -228,7 +212,7 @@ def expand_context(
 
             edge_adjusted_score *= 1.0 + max(operation_score, 0) * 0.15
 
-            existing = best_scores.get(edge.target)
+            existing = best_scores.get(edge["target"])
 
             if existing is None or edge_adjusted_score > existing:
                 heapq.heappush(
@@ -236,7 +220,7 @@ def expand_context(
                     (
                         -edge_adjusted_score,
                         depth + 1,
-                        edge.target,
+                        edge["target"],
                         edge_adjusted_score,
                     ),
                 )
@@ -250,10 +234,8 @@ def expand_context(
         # to reduce semantic drift.
         # =================================================
 
-        for edge in node.called_by:
-            target_node = graph.get(edge.target)
-
-            if not target_node:
+        for edge in graph.get_called_by(current_fqn):
+            if edge["target"] not in graph.nodes:
                 continue
 
             # ---------------------------------------------
@@ -262,7 +244,7 @@ def expand_context(
 
             operation_score = compute_operation_match_score(
                 query=query,
-                fqn=edge.target,
+                fqn=edge["target"],
             )
 
             # Strong mismatch:
@@ -276,7 +258,7 @@ def expand_context(
             # Connectivity hub suppression
             # ---------------------------------------------
 
-            connectivity = len(target_node.calls) + len(target_node.called_by)
+            connectivity = graph.get_degree(edge["target"])
 
             hub_penalty = 1 / math.log2(connectivity + 2)
 
@@ -286,7 +268,7 @@ def expand_context(
 
             query_overlap = compute_query_overlap(
                 query=query,
-                fqn=edge.target,
+                fqn=edge["target"],
             )
 
             query_multiplier = 1.0 + min(
@@ -300,7 +282,7 @@ def expand_context(
 
             edge_adjusted_score = (
                 propagated_score
-                * edge.weight
+                * edge["weight"]
                 * get_decay(depth + 1)
                 * hub_penalty
                 * query_multiplier
@@ -314,7 +296,7 @@ def expand_context(
 
             edge_adjusted_score *= 1.0 + max(operation_score, 0) * 0.15
 
-            existing = best_scores.get(edge.target)
+            existing = best_scores.get(edge["target"])
 
             if existing is None or edge_adjusted_score > existing:
                 heapq.heappush(
@@ -322,7 +304,7 @@ def expand_context(
                     (
                         -edge_adjusted_score,
                         depth + 1,
-                        edge.target,
+                        edge["target"],
                         edge_adjusted_score,
                     ),
                 )
