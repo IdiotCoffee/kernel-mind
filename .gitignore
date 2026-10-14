@@ -5,37 +5,70 @@ __pycache__/
 *.so
 .pytest_cache/
 .coverage
+.coverage.*
+htmlcov/
 .mypy_cache/
+.ruff_cache/
 .tox/
+.hypothesis/
+.dmypy.json
+dmypy.json
 
 # Virtual environments
 .venv/
 venv/
 env/
 
-# Build artifacts
+# Build / packaging
 dist/
 build/
 *.egg-info/
+*.egg
+.wheels/
+pip-wheel-metadata/
 
-# IDE
+# IDE / editors
 .vscode/
 .idea/
 *.swp
 *.swo
+*~
 
 # OS
 .DS_Store
 Thumbs.db
 
-# Project specific
+# Env & secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Logs / local runtime
+*.log
 .kernelmind/
 repos/
-assets/
-.env
-*.log
 
-# UI build
-ui/dist/
+# Project local data / dumps
+assets/
+*.sqlite3
+*.db
+
+# UI (Vite / Node)
 ui/node_modules/
+ui/dist/
+ui/.vite/
+ui/.turbo/
+ui/coverage/
+ui/*.local
+ui/.env
+ui/.env.*
+!ui/.env.example
+
+# API local build leftovers
 api/dist/
+api/**/__pycache__/
+
+# Docker / compose overrides (local only)
+docker-compose.override.yml

@@ -1,12 +1,15 @@
 #!/usr/bin/env python
 """
-Simple CLI chat interface for testing.
-Replaces the TUI with a simple terminal-based chat.
+Smoke-test CLI chat for local/dev use (not a product feature).
+
+Usage:
+  uv run python scripts/chat_cli.py <repo_id>
 """
 import sys
 from pathlib import Path
 
-sys.path.insert(0, Path(__file__).parent)
+# Repo root on sys.path so package imports work when run as a script
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from generation.context_builder import build_context
 from generation.prompt_loader import format_prompt
@@ -23,8 +26,8 @@ MIN_ARGS = 2
 
 def main():
     if len(sys.argv) < MIN_ARGS:
-        print("Usage: python chat_cli.py <repo_id>")
-        print("Example: python chat_cli.py full-stack-fastapi-template")
+        print("Usage: uv run python scripts/chat_cli.py <repo_id>")
+        print("Example: uv run python scripts/chat_cli.py full-stack-fastapi-template")
         sys.exit(1)
 
     repo_id = sys.argv[1]
