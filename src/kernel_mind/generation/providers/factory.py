@@ -57,11 +57,11 @@ class ProviderFactory:
         """Create a provider from environment variables."""
         # Determine provider from env if not specified
         if provider_type is None:
-            provider_name = os.getenv("LLM_PROVIDER", "sarvam").lower()
+            provider_name = os.getenv("LLM_PROVIDER", "ollama").lower()
             try:
                 provider_type = ProviderType(provider_name)
             except ValueError:
-                provider_type = ProviderType.SARVAM
+                provider_type = ProviderType.OLLAMA
 
         # Get API key from env
         api_key_env_map = {

@@ -1,187 +1,244 @@
-# evaluation/ragas/run_ragas_eval.py
+"""
+Standard RAGAS evaluation for Kernel Mind answers.
+
+Usage:
+  uv sync --extra eval
+  uv run python -m kernel_mind.evaluation.ragas.run_ragas_eval \\
+      --repo-id full-stack-fastapi-template --limit 5
+
+What it measures (default):
+  - faithfulness: answer claims supported by retrieved context?
+  - context precision (no ref): retrieved chunks useful for the answer?
+  - context recall: retrieved context covers the ground-truth reference?
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import time
+from pathlib import Path
 
 from ragas import evaluate
 from ragas.metrics import (
     Faithfulness,
+    LLMContextPrecisionWithoutReference,
+    LLMContextRecall,
 )
 from ragas.run_config import RunConfig
 
-# =========================================================
-# Runtime Construction
-# =========================================================
-from kernel_mind.download.scan_repo import get_python_files
-
-# =========================================================
-# RAGAS Helpers
-# =========================================================
-from kernel_mind.evaluation.ragas.build_dataset import (
-    build_ragas_dataset,
-)
-from kernel_mind.evaluation.ragas.generate_eval_samples import (
-    generate_eval_samples,
-)
-from kernel_mind.evaluation.ragas.provider_factory import (
-    build_evaluator,
-)
-from kernel_mind.graph.build_graph import build_graph
-from kernel_mind.indexing.build_repository import (
-    build_repository,
-)
-from kernel_mind.parser.python.parser import (
-    parse_python_file,
-)
-
-# =========================================================
-# CONFIG
-# =========================================================
-
-REPO_PATH = "repos/full-stack-fastapi-template"
-
-BENCHMARK_PATH = "evaluation/datasets/auth_workflows.json"
-
-# =========================================================
-# Evaluator Selection
-# =========================================================
-
-# Options:
-# - qwen_local
-# - gpt4o_mini
-# - sarvam (future)
-#
-# This controls:
-# - RAGAS judge model
-# - evaluation backend
-# - local/cloud evaluation routing
-
-EVALUATOR_NAME = "qwen_local"
-
-# =========================================================
-# LOAD CHUNKS
-# =========================================================
+from kernel_mind.evaluation.ragas.build_dataset import build_ragas_dataset
+from kernel_mind.evaluation.ragas.config import DEFAULT_BENCHMARK, EVAL_CONFIGS
+from kernel_mind.evaluation.ragas.generate_eval_samples import generate_eval_samples
+from kernel_mind.evaluation.ragas.provider_factory import build_evaluator
+from kernel_mind.indexing.repository_runtime import RepositoryRuntime
+from kernel_mind.utils.device import get_device
 
 
-def load_chunks(repo_path):
+def _load_or_build_runtime(repo_id: str, repo_path: str | None, rebuild: bool):
+    from kernel_mind.download.scan_repo import get_python_files
+    from kernel_mind.graph.build_graph import build_graph
+    from kernel_mind.indexing.build_repository import build_repository
+    from kernel_mind.parser.python.parser import parse_python_file
 
+    device = get_device()
+    storage = Path(".kernelmind") / "repos" / repo_id
+
+    if not rebuild and storage.exists():
+        print(f"Loading cached runtime: {repo_id} (device={device})")
+        return RepositoryRuntime.load(repo_id, device=device)
+
+    if not repo_path:
+        raise SystemExit(
+            f"No cached index at {storage}. Pass --repo-path to build, or index via the UI first."
+        )
+
+    root = Path(repo_path)
+    if not root.is_dir():
+        raise SystemExit(
+            f"Repo path does not exist: {repo_path}\n"
+            "Clone it first, e.g.\n"
+            "  git clone https://github.com/fastapi/full-stack-fastapi-template "
+            "repos/full-stack-fastapi-template\n"
+            "Or index via the UI, then omit --repo-path."
+        )
+
+    print(f"Building runtime from {repo_path} …")
     chunks = []
-
     files = list(get_python_files(repo_path))
-
-    print(f"\nPython files found: {len(files)}")
-
+    print(f"Python files: {len(files)}")
+    if not files:
+        raise SystemExit(
+            f"No Python files under {repo_path}. "
+            "The directory is empty or not a real clone."
+        )
     for file_path in files:
         try:
-            file_chunks = parse_python_file(
-                path=file_path,
-                repo_path=repo_path,
-            )
+            chunks.extend(parse_python_file(path=file_path, repo_path=repo_path))
+        except Exception as exc:
+            print(f"Parse failed: {file_path}: {exc}")
 
-            chunks.extend(file_chunks)
+    if not chunks:
+        raise SystemExit("Parsed 0 chunks — cannot build embeddings/index.")
 
-        except Exception as e:
-            print("\nFailed parsing:")
-            print(file_path)
-            print(e)
+    graph = build_graph(chunks)
+    result = build_repository(
+        repo_id=repo_id,
+        chunks=chunks,
+        graph=graph,
+        device=device,
+    )
+    return result["runtime"]
 
-    return chunks
+
+def _parse_args():
+    p = argparse.ArgumentParser(description="Run RAGAS evaluation on Kernel Mind RAG")
+    p.add_argument("--repo-id", default="full-stack-fastapi-template")
+    p.add_argument(
+        "--repo-path",
+        default=None,
+        help="Path to cloned repo if index must be built (e.g. repos/full-stack-fastapi-template)",
+    )
+    p.add_argument("--rebuild", action="store_true", help="Force re-index")
+    p.add_argument("--benchmark", type=Path, default=DEFAULT_BENCHMARK)
+    p.add_argument("--limit", type=int, default=None, help="Only first N questions (faster)")
+    p.add_argument(
+        "--evaluator",
+        default="gpt4o_mini",
+        choices=list(EVAL_CONFIGS),
+        help="Judge LLM for RAGAS metrics (gpt4o_mini is fastest/cheapest cloud option)",
+    )
+    p.add_argument("--answer-provider", default="ollama", choices=["ollama", "openai", "sarvam"])
+    p.add_argument("--answer-model", default=None, help="Defaults to LLM_MODEL / llama3.1")
+    p.add_argument(
+        "--api-key",
+        default=None,
+        help="API key for openai/sarvam answer provider (else OPENAI_API_KEY / SARVAM_API_KEY)",
+    )
+    p.add_argument(
+        "--metrics",
+        default="faithfulness,context_precision,context_recall",
+        help="Comma list: faithfulness,context_precision,context_recall",
+    )
+    p.add_argument(
+        "--max-workers",
+        type=int,
+        default=None,
+        help="Parallel judge workers (default: 8 for OpenAI, 2 for Ollama)",
+    )
+    p.add_argument(
+        "--samples-out",
+        type=Path,
+        default=Path(".kernelmind/eval/ragas_samples.json"),
+        help="Cache generated Q/A/contexts here",
+    )
+    p.add_argument(
+        "--reuse-samples",
+        action="store_true",
+        help="Skip retrieve+generate; load --samples-out",
+    )
+    p.add_argument("--no-truncate", action="store_true", help="Do not truncate contexts for judge")
+    return p.parse_args()
 
 
-# =========================================================
-# MAIN
-# =========================================================
+def _build_metrics(names: list[str], evaluator_llm):
+    mapping = {
+        "faithfulness": lambda: Faithfulness(llm=evaluator_llm),
+        "context_precision": lambda: LLMContextPrecisionWithoutReference(llm=evaluator_llm),
+        "context_recall": lambda: LLMContextRecall(llm=evaluator_llm),
+    }
+    metrics = []
+    for name in names:
+        key = name.strip().lower()
+        if key not in mapping:
+            raise SystemExit(f"Unknown metric '{name}'. Choose from: {list(mapping)}")
+        metrics.append(mapping[key]())
+    return metrics
 
 
 def main():
+    import os
 
-    # =====================================================
-    # Build Runtime
-    # =====================================================
+    args = _parse_args()
+    started = time.perf_counter()
 
-    print("\nBuilding runtime for RAGAS...\n")
+    api_key = args.api_key
+    if not api_key:
+        if args.answer_provider == "openai" or args.evaluator == "gpt4o_mini":
+            api_key = os.getenv("OPENAI_API_KEY")
+        elif args.answer_provider == "sarvam":
+            api_key = os.getenv("SARVAM_API_KEY")
 
-    chunks = load_chunks(REPO_PATH)
+    if args.evaluator == "gpt4o_mini" and not os.getenv("OPENAI_API_KEY"):
+        raise SystemExit(
+            "OPENAI_API_KEY is required for --evaluator gpt4o_mini. "
+            "Export it, or use --evaluator llama_local / qwen_local."
+        )
 
-    graph = build_graph(chunks)
+    if args.reuse_samples and args.samples_out.exists():
+        print(f"Reusing samples from {args.samples_out}")
+        samples = json.loads(args.samples_out.read_text(encoding="utf-8"))
+        if args.limit:
+            samples = samples[: args.limit]
+    else:
+        runtime = _load_or_build_runtime(args.repo_id, args.repo_path, args.rebuild)
+        print(f"\nGenerating answers for {args.benchmark} …")
+        samples = generate_eval_samples(
+            runtime=runtime,
+            benchmark_path=args.benchmark,
+            answer_provider=args.answer_provider,
+            answer_model=args.answer_model,
+            api_key=api_key,
+            limit=args.limit,
+        )
+        args.samples_out.parent.mkdir(parents=True, exist_ok=True)
+        args.samples_out.write_text(json.dumps(samples, indent=2), encoding="utf-8")
+        print(f"Wrote samples → {args.samples_out}")
 
-    result = build_repository(
-        repo_id="ragas_eval_repo",
-        chunks=chunks,
-        graph=graph,
-        device="cuda",
-    )
+    # Truncation applies only to retrieved *contexts* sent to the judge (speed).
+    # Full answers are always scored.
+    dataset = build_ragas_dataset(samples, truncate_contexts=not args.no_truncate)
+    print(f"\nDataset size: {len(dataset)}")
 
-    runtime = result["runtime"]
+    print(f"Loading judge: {args.evaluator}")
+    evaluator_llm = build_evaluator(args.evaluator)
+    metric_names = [m for m in args.metrics.split(",") if m.strip()]
+    metrics = _build_metrics(metric_names, evaluator_llm)
 
-    print("\nRuntime ready.\n")
+    if args.max_workers is not None:
+        workers = args.max_workers
+    elif EVAL_CONFIGS[args.evaluator]["provider"] == "openai":
+        workers = 8
+    else:
+        workers = 2
 
-    # =====================================================
-    # Generate Samples
-    # =====================================================
-
-    print("\nGenerating evaluation samples...\n")
-
-    samples = generate_eval_samples(
-        evaluation_mode=False,
-        runtime=runtime,
-        benchmark_path=BENCHMARK_PATH,
-    )
-
-    # =====================================================
-    # Build Dataset
-    # =====================================================
-
-    print("\n======================================")
-    print("\nBuilding RAGAS dataset...")
-
-    dataset = build_ragas_dataset(samples)
-
-    # =====================================================
-    # Build Evaluator
-    # =====================================================
-
-    print(f"\nLoading evaluator: {EVALUATOR_NAME}")
-
-    evaluator_llm = build_evaluator(EVALUATOR_NAME)
-
-    # =====================================================
-    # Run RAGAS
-    # =====================================================
-
-    print("\nRunning RAGAS evaluation...")
-
+    print(f"\nRunning RAGAS ({', '.join(metric_names)}, workers={workers}) …")
     results = evaluate(
         dataset=dataset,
-        run_config=RunConfig(
-            timeout=300,
-            max_workers=3,
-        ),
-        metrics=[
-            Faithfulness(llm=evaluator_llm),
-            # ResponseRelevancy(llm=evaluator_llm),
-            # LLMContextPrecisionWithoutReference(llm=evaluator_llm),
-            # LLMContextRecall(llm=evaluator_llm),
-        ],
+        metrics=metrics,
+        run_config=RunConfig(timeout=600, max_workers=workers),
+        raise_exceptions=False,
     )
 
-    # =====================================================
-    # Results
-    # =====================================================
-
-    print("\n======================================")
-
+    elapsed = time.perf_counter() - started
+    print("\n" + "=" * 40)
     print("RAGAS RESULTS")
-
-    print("======================================\n")
-
-    print(f"Evaluator: {EVALUATOR_NAME}\n")
-
+    print("=" * 40)
+    print(f"Judge: {args.evaluator}")
+    print(f"Samples: {len(samples)}")
+    print(f"Elapsed: {elapsed:.1f}s\n")
     print(results)
+    print("=" * 40 + "\n")
 
-    print("\n======================================\n")
+    out = Path(".kernelmind/eval/ragas_results.json")
+    out.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        payload = results.to_pandas().to_dict(orient="records")
+        out.write_text(json.dumps(payload, indent=2, default=str), encoding="utf-8")
+        print(f"Per-sample scores → {out}")
+    except Exception as exc:
+        print(f"Could not write per-sample JSON: {exc}")
 
-
-# =========================================================
-# ENTRYPOINT
-# =========================================================
 
 if __name__ == "__main__":
     main()

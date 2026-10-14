@@ -19,39 +19,53 @@
     { id: 'sarvam', label: 'Sarvam' }
   ];
 
-  const fallbackModels = {
-    ollama: ['llama3.1', 'codellama', 'mistral', 'deepseek-coder'],
+  const staticModels = {
     openai: ['gpt-4o', 'gpt-4o-mini', 'gpt-3.5-turbo'],
     sarvam: ['sarvam-105b']
   };
 
   const defaultModels = {
-    ollama: 'llama3.1',
     openai: 'gpt-4o-mini',
     sarvam: 'sarvam-105b'
   };
 
   let apiKeyInput = '';
-  let modelsByProvider = { ...fallbackModels };
+  let modelsByProvider = { ollama: [], ...staticModels };
   let ollamaHint = '';
+  let ollamaReady = false;
 
   $: availableModels = $provider ? modelsByProvider[$provider] || [] : [];
+  $: ollamaBlocked = $provider === 'ollama' && !ollamaReady;
+  $: canSubmit = $canStartIndexing && !ollamaBlocked;
 
   onMount(async () => {
     try {
       const data = await api.getModels();
       if (data?.providers) {
-        modelsByProvider = { ...fallbackModels, ...data.providers };
-        ollamaHint = 'Ollama models are loaded from your machine';
+        modelsByProvider = {
+          ollama: data.providers.ollama || [],
+          openai: data.providers.openai || staticModels.openai,
+          sarvam: data.providers.sarvam || staticModels.sarvam
+        };
+        ollamaReady = data.ollama_reachable === true && (data.providers.ollama || []).length > 0;
+        if (!ollamaReady) {
+          ollamaHint =
+            data.ollama_error ||
+            'Ollama models cannot be found. Start with: OLLAMA_HOST=0.0.0.0 ollama serve';
+        } else {
+          ollamaHint = 'Models from your local Ollama';
+        }
       }
     } catch {
-      ollamaHint = 'Could not reach Ollama — using default model names';
+      ollamaReady = false;
+      modelsByProvider = { ollama: [], ...staticModels };
+      ollamaHint = 'Ollama models cannot be found (API unreachable)';
     }
   });
 
   function selectProvider(id) {
     provider.set(id);
-    const options = modelsByProvider[id] || fallbackModels[id] || [];
+    const options = modelsByProvider[id] || [];
     const preferred = defaultModels[id];
     model.set(options.includes(preferred) ? preferred : options[0] || '');
     if (id === 'ollama') {
@@ -62,7 +76,7 @@
 
   function handleSubmit(e) {
     e.preventDefault();
-    if (!$canStartIndexing) return;
+    if (!canSubmit) return;
 
     if ($needsApiKey && apiKeyInput.trim() && apiKeyInput !== $apiKey) {
       apiKey.set(apiKeyInput.trim());
@@ -85,7 +99,7 @@
       disabled={$isIndexing}
       autocomplete="off"
     />
-    <button class="start-btn" type="submit" disabled={!$canStartIndexing}>
+    <button class="start-btn" type="submit" disabled={!canSubmit}>
       {$isIndexing ? 'Indexing…' : 'Start indexing'}
     </button>
   </div>
@@ -106,7 +120,7 @@
       {/each}
     </div>
 
-    {#if $provider}
+    {#if $provider && availableModels.length}
       <select
         class="model-select fade-in"
         bind:value={$model}
@@ -121,7 +135,7 @@
   </div>
 
   {#if $provider === 'ollama' && ollamaHint}
-    <p class="hint fade-in">{ollamaHint}</p>
+    <p class="hint fade-in" class:error={!ollamaReady}>{ollamaHint}</p>
   {/if}
 
   {#if $needsApiKey}
@@ -275,6 +289,10 @@
     font-size: 12px;
     line-height: 1.4;
     color: var(--fg-muted);
+  }
+
+  .hint.error {
+    color: #c45c5c;
   }
 
   .fade-in {

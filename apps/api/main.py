@@ -85,6 +85,8 @@ class QueryResponse(BaseModel):
 
 class ModelsResponse(BaseModel):
     providers: dict[str, list[str]]
+    ollama_reachable: bool = False
+    ollama_error: str | None = None
 
 
 def _safe_repo_path(repo_id: str) -> Path:
@@ -264,38 +266,76 @@ async def get_repo_file(repo_id: str, path: str, start_line: int | None = None):
     }
 
 
-def _list_ollama_models() -> list[str]:
-    """Return model names from the host Ollama instance, or a small fallback list."""
+def _ollama_base_candidates() -> list[str]:
+    import os
+
+    primary = os.getenv("OLLAMA_BASE_URL", "http://localhost:11434").rstrip("/")
+    candidates = [primary]
+    for alt in (
+        "http://host.docker.internal:11434",
+        "http://172.17.0.1:11434",
+        "http://127.0.0.1:11434",
+        "http://localhost:11434",
+    ):
+        if alt not in candidates:
+            candidates.append(alt)
+    return candidates
+
+
+def _list_ollama_models() -> tuple[list[str], bool, str | None]:
+    """Return (names, reachable, error). Never invents placeholder model names."""
     import os
 
     import ollama
 
-    base_url = os.getenv("OLLAMA_BASE_URL", "http://localhost:11434")
-    fallback = ["llama3.1", "codellama", "mistral", "deepseek-coder"]
-    try:
-        client = ollama.Client(host=base_url)
-        listed = client.list()
-        models = listed.get("models") if isinstance(listed, dict) else getattr(listed, "models", None)
-        if not models:
-            return fallback
-        names: list[str] = []
-        for item in models:
-            name = item.get("name") if isinstance(item, dict) else getattr(item, "model", None) or getattr(item, "name", None)
-            if name:
-                names.append(name)
-        return names or fallback
-    except Exception:
-        return fallback
+    errors: list[str] = []
+    for base_url in _ollama_base_candidates():
+        try:
+            client = ollama.Client(host=base_url)
+            listed = client.list()
+            models = (
+                listed.get("models")
+                if isinstance(listed, dict)
+                else getattr(listed, "models", None)
+            )
+            if not models:
+                return [], True, "Ollama models cannot be found (server has none pulled)"
+            names: list[str] = []
+            for item in models:
+                name = (
+                    item.get("name")
+                    if isinstance(item, dict)
+                    else getattr(item, "model", None) or getattr(item, "name", None)
+                )
+                if name:
+                    names.append(name)
+            if not names:
+                return [], True, "Ollama models cannot be found (server has none pulled)"
+            os.environ["OLLAMA_BASE_URL"] = base_url
+            return names, True, None
+        except Exception as exc:
+            errors.append(f"{base_url} ({type(exc).__name__})")
+
+    return (
+        [],
+        False,
+        "Ollama models cannot be found. "
+        "Start with: OLLAMA_HOST=0.0.0.0 ollama serve "
+        f"— tried: {'; '.join(errors)}",
+    )
 
 
 @app.get("/api/models", response_model=ModelsResponse)
 async def get_models():
+    ollama_models, reachable, error = _list_ollama_models()
     return ModelsResponse(
         providers={
-            "ollama": _list_ollama_models(),
+            "ollama": ollama_models,
             "openai": ["gpt-4o", "gpt-4o-mini", "gpt-3.5-turbo"],
             "sarvam": ["sarvam-105b"],
-        }
+        },
+        ollama_reachable=reachable,
+        ollama_error=error,
     )
 
 

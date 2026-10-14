@@ -1,10 +1,11 @@
+# Linux: both services use the host network so the API can reach local Ollama
+# (127.0.0.1:11434) and the UI can reach the API (127.0.0.1:8000).
 services:
   api:
     build:
       context: .
       dockerfile: Dockerfile.api
-    ports:
-      - "8000:8000"
+    network_mode: host
     volumes:
       - ./repos:/app/repos
       - ./.kernelmind:/app/.kernelmind
@@ -16,16 +17,12 @@ services:
       - DEVICE=cpu
       - LLM_PROVIDER=${LLM_PROVIDER:-ollama}
       - LLM_MODEL=${LLM_MODEL:-llama3.1}
-      # Host Ollama (not a Compose service). Linux needs host-gateway.
-      - OLLAMA_BASE_URL=${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
+      - OLLAMA_BASE_URL=${OLLAMA_BASE_URL:-http://127.0.0.1:11434}
 
   ui:
     build:
       context: ./apps/ui
       dockerfile: Dockerfile
-    ports:
-      - "5173:5173"
+    network_mode: host
     depends_on:
       - api

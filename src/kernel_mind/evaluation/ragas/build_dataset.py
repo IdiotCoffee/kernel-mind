@@ -1,22 +1,36 @@
-from datasets import Dataset
+"""Convert Kernel Mind eval samples into a RAGAS EvaluationDataset."""
+
+from ragas import EvaluationDataset
+
+from kernel_mind.evaluation.ragas.config import CONTEXT_CHAR_LIMIT
 
 
-def build_ragas_dataset(samples):
+def _truncate(text: str, limit: int = CONTEXT_CHAR_LIMIT) -> str:
+    if len(text) <= limit:
+        return text
+    return text[:limit] + "\n...[truncated]"
 
-    dataset_dict = {
-        "question": [],
-        "answer": [],
-        "contexts": [],
-        "ground_truth": [],
-    }
 
+def build_ragas_dataset(samples: list[dict], truncate_contexts: bool = True):
+    """
+    Build a RAGAS v0.4 EvaluationDataset.
+
+    Expected sample keys from generate_eval_samples:
+      question, answer, contexts (list[str]), ground_truth
+    """
+    rows = []
     for sample in samples:
-        dataset_dict["question"].append(sample["question"])
+        contexts = sample.get("contexts") or []
+        if truncate_contexts:
+            contexts = [_truncate(c) for c in contexts]
 
-        dataset_dict["answer"].append(sample["answer"])
+        rows.append(
+            {
+                "user_input": sample["question"],
+                "response": sample["answer"],
+                "retrieved_contexts": contexts,
+                "reference": sample.get("ground_truth") or "",
+            }
+        )
 
-        dataset_dict["contexts"].append(sample["contexts"])
-
-        dataset_dict["ground_truth"].append(sample["ground_truth"])
-
-    return Dataset.from_dict(dataset_dict)
+    return EvaluationDataset.from_list(rows)
