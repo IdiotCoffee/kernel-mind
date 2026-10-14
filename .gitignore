@@ -49,6 +49,7 @@ Thumbs.db
 *.log
 .kernelmind/
 repos/
+eval_results/
 
 # Project local data / dumps
 assets/

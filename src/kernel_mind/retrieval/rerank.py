@@ -43,7 +43,6 @@ class CrossEncoderReranker:
         chunk_lookup: dict,
         top_k: int = 10,
     ) -> list[dict]:
-        print("\ncross-encoder in progress...")
         pairs = []
 
         valid_candidates = []

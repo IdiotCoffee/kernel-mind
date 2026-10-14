@@ -129,7 +129,7 @@ def _parse_args():
     p.add_argument(
         "--samples-out",
         type=Path,
-        default=Path(".kernelmind/eval/ragas_samples.json"),
+        default=Path("eval_results/ragas_samples.json"),
         help="Cache generated Q/A/contexts here",
     )
     p.add_argument(
@@ -191,8 +191,7 @@ def main():
             api_key=api_key,
             limit=args.limit,
         )
-        args.samples_out.parent.mkdir(parents=True, exist_ok=True)
-        args.samples_out.write_text(json.dumps(samples, indent=2), encoding="utf-8")
+        _write_json(args.samples_out, samples)
         print(f"Wrote samples → {args.samples_out}")
 
     # Truncation applies only to retrieved *contexts* sent to the judge (speed).
@@ -230,14 +229,25 @@ def main():
     print(results)
     print("=" * 40 + "\n")
 
-    out = Path(".kernelmind/eval/ragas_results.json")
-    out.parent.mkdir(parents=True, exist_ok=True)
     try:
         payload = results.to_pandas().to_dict(orient="records")
-        out.write_text(json.dumps(payload, indent=2, default=str), encoding="utf-8")
+        out = Path("eval_results/ragas_results.json")
+        _write_json(out, payload)
         print(f"Per-sample scores → {out}")
     except Exception as exc:
         print(f"Could not write per-sample JSON: {exc}")
+
+
+def _write_json(path: Path, data) -> None:
+    path = Path(path)
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(data, indent=2, default=str), encoding="utf-8")
+    except PermissionError:
+        fallback = Path("eval_results") / path.name
+        fallback.parent.mkdir(parents=True, exist_ok=True)
+        fallback.write_text(json.dumps(data, indent=2, default=str), encoding="utf-8")
+        print(f"Permission denied for {path}; wrote {fallback} instead")
 
 
 if __name__ == "__main__":

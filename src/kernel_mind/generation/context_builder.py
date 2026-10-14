@@ -127,7 +127,6 @@ def build_context(
     """
 
     if evaluation_mode:
-        print("Values being truncated for evaluation")
         max_chars = 5000
 
     if mode == QueryMode.WORKFLOW:

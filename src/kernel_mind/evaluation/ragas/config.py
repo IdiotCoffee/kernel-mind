@@ -25,7 +25,8 @@ EVAL_CONFIGS = {
         "provider": "openai",
         "model": "gpt-4o-mini",
         "temperature": 0,
-        "max_tokens": 1024,
+        # Faithfulness NLI over code contexts needs headroom
+        "max_tokens": 4096,
     },
     "sarvam": {
         "provider": "sarvam",
@@ -36,4 +37,4 @@ EVAL_CONFIGS = {
 }
 
 # Max chars per retrieved chunk sent to the judge (speeds NLI / precision)
-CONTEXT_CHAR_LIMIT = 2500
+CONTEXT_CHAR_LIMIT = 1800
