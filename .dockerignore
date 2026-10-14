@@ -1,0 +1,31 @@
+.git
+.venv
+venv
+__pycache__
+*.py[cod]
+.pytest_cache
+.mypy_cache
+.ruff_cache
+.coverage
+*.egg-info
+dist
+build
+
+# Local / runtime data
+.kernelmind
+repos
+assets
+.env
+*.log
+
+# Frontend (built separately)
+ui/node_modules
+ui/dist
+
+# Dev / unused install manifests
+requirements.txt
+api/requirements.txt
+tests
+evaluation
+*.md
+!README.md

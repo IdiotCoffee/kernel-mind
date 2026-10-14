@@ -1,10 +1,5 @@
 from retrieval.expand import expand_context
 from retrieval.rank import rank_expansion_results
-from retrieval.rerank import CrossEncoderReranker
-
-reranker = CrossEncoderReranker(
-    device="cuda",
-)
 
 
 def retrieve_context(

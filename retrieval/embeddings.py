@@ -11,12 +11,14 @@ class EmbeddingRetriever:
         self,
         chunks: list[CodeChunk],
         model_name: str = "sentence-transformers/all-MiniLM-L6-v2",
-        device: str = "cuda",
+        device: str = "cpu",
+        *,
+        skip_encode: bool = False,
     ):
         self.chunks = chunks
         self.chunk_id_map = {idx: chunk.id for idx, chunk in enumerate(chunks)}
         # -----------------------------------
-        # Load embedding model
+        # Load embedding model (query-time encode)
         # -----------------------------------
 
         self.model = SentenceTransformer(
@@ -29,6 +31,12 @@ class EmbeddingRetriever:
         # -----------------------------------
 
         self.documents = [self.build_document(chunk) for chunk in chunks]
+        self.embeddings = None
+        self.index: faiss.Index | None = None
+
+        if skip_encode:
+            # FAISS index will be restored from disk by the caller
+            return
 
         # -----------------------------------
         # Generate embeddings
@@ -54,7 +62,7 @@ class EmbeddingRetriever:
 
         dimension = embeddings.shape[1]
 
-        self.index: faiss.Index = faiss.IndexFlatIP(dimension)
+        self.index = faiss.IndexFlatIP(dimension)
 
         self.index.add(embeddings)  # type: ignore
 

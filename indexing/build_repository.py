@@ -6,7 +6,7 @@ def build_repository(
     chunks,
     graph,
     embedding_model="sentence-transformers/all-MiniLM-L6-v2",
-    device="cuda",
+    device=None,
 ):
     """
     Build and persist a repository index.

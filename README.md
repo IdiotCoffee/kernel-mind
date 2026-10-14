@@ -1,345 +1,206 @@
-# KernelMind v2
+# Kernel Mind
 
-> Graph-aware repository intelligence engine for grounded code retrieval, workflow reconstruction, and repository reasoning.
+Repository reasoning assistant with graph-aware retrieval.
 
-<p align="center">
-  <i>Because semantic search alone is never enough.</i>
-</p>
+## Architecture
 
----
-
-## What is KernelMind?
-
-KernelMind is a retrieval + reasoning system built for understanding large repositories through:
-
-* hybrid retrieval
-* graph-aware expansion
-* workflow reconstruction
-* semantic reranking
-* grounded answer generation
-* repository-level reasoning traces
-
-The system parses repositories into structured chunks, builds a call graph, retrieves semantically relevant regions, expands execution context using graph traversal, reranks candidates using a cross-encoder, and generates grounded responses from retrieved evidence.
-
-KernelMind uses a hybrid architecture:
-- grounded answer generation is currently handled through Sarvam AI
-- retrieval, graph expansion, reranking, and evaluation run locally
-
-Yes, my GPU has seen things.
-
----
-
-# Architecture Overview
-
-```text
-Query
-  │
-  ▼
-Query Classification
-  │
-  ▼
-Hybrid Retrieval
-(BM25 + Embeddings + RRF)
-  │
-  ▼
-Query-Aware Seed Reranking
-  │
-  ▼
-Graph Expansion
-  │
-  ├── Depth Decay
-  ├── Propagation Scoring
-  ├── Operation-Aware Traversal
-  ├── Query Overlap Boosting
-  └── Connectivity Weighting
-  │
-  ▼
-Cross-Encoder Reranking
-  │
-  ▼
-Reasoning Trace Construction
-  │
-  ▼
-Context Building
-  │
-  ▼
-Grounded Answer Generation
+```
+┌─────────────────────────────────────────────────────────────┐
+│                     Frontend (Svelte 5)                     │
+│  ┌─────────────────┐  ┌─────────────────┐                   │
+│  │  Repo Input     │  │  Progress Log   │                   │
+│  │  LLM Selector   │  │  Terminal Style │                   │
+│  └────────┬────────┘  └────────┬────────┘                   │
+│           │                    │                             │
+│           ▼                    ▼                             │
+│  ┌─────────────────────────────────────────────┐            │
+│  │           Chat Sidebar (Right)              │            │
+│  │  ┌───────────────────────────────────────┐  │            │
+│  │  │         Trace Graph (Top-Left)        │  │            │
+│  │  │    Cytoscape.js DAG Visualization     │  │            │
+│  │  └───────────────────────────────────────┘  │            │
+│  └─────────────────────────────────────────────┘            │
+└─────────────────────────────────────────────────────────────┘
+                              │
+                              ▼
+┌─────────────────────────────────────────────────────────────┐
+│                     Backend (FastAPI)                       │
+│  WebSocket for progress streaming + REST for queries        │
+└─────────────────────────────────────────────────────────────┘
+                              │
+                              ▼
+┌─────────────────────────────────────────────────────────────┐
+│                     Python Core                             │
+│  ┌──────────┐ ┌──────────┐ ┌──────────┐ ┌──────────────┐   │
+│  │ Parser   │ │  Graph   │ │ Retrieval│ │  Generation  │   │
+│  │ (AST)    │ │ (NetworkX)│ │ (Hybrid) │ │ (LLM)        │   │
+│  └──────────┘ └──────────┘ └──────────┘ └──────────────┘   │
+└─────────────────────────────────────────────────────────────┘
 ```
 
----
+## Quick Start
 
-# Retrieval Pipeline
+### Prerequisites
 
-KernelMind uses a multi-stage retrieval pipeline designed specifically for repositories.
+- Python 3.11+
+- Node.js 20+
+- uv (recommended) or pip
+- Ollama (for local models) or API keys for OpenAI/Sarvam
 
-## Retrieval Stages
-
-### 1. Embedding Retrieval
-
-Semantic retrieval over chunk embeddings.
-
-### 2. BM25 Retrieval
-
-Exact lexical matching for:
-
-* symbols
-* identifiers
-* filenames
-* short tokens
-* error strings
-
-### 3. Reciprocal Rank Fusion (RRF)
-
-Merges semantic and lexical retrieval.
-
-### 4. Query-Aware Seed Ranking
-
-Scores candidate seeds using:
-
-* overlap
-* chunk type
-* propagation weighting
-* retrieval confidence
-
-### 5. Graph Expansion
-
-Expands repository context using:
-
-* forward traversal
-* reverse traversal
-* propagation scoring
-* connectivity weighting
-* operation-aware gating
-* depth decay
-
-### 6. Cross-Encoder Reranking
-
-Final reranking pass using:
-
-```text
-cross-encoder/ms-marco-MiniLM-L-6-v2
-```
-
-### 7. Grounded Generation
-
-LLM generation constrained to retrieved repository evidence. Here, I use Sarvam AI, 105b model, which, by the way, is given for FREE. I know, it surprised me too.
-
----
-
-# Models
-
-## Embeddings
-
-```text
-sentence-transformers/all-MiniLM-L6-v2
-```
-
-## Cross Encoder
-
-```text
-cross-encoder/ms-marco-MiniLM-L-6-v2
-```
-
-## Generation Provider
-
-```text
-Sarvam AI
-```
-
-KernelMind currently uses Sarvam AI for grounded answer generation.
-
-## Local Evaluation Model
-
-```text
-Qwen 7B via Ollama
-```
-
-## Local Runtime Components
-
-The retrieval stack, graph expansion, reranking pipeline, vector search, and evaluation infrastructure run locally.
-
-Current local components include:
-
-````text
-FAISS
-BM25
-Cross-Encoder Reranking
-Qwen 7B via Ollama
-Sarvam AI
-````
-
----
-
-# Storage + Retrieval Infrastructure
-
-## Vector Database
-
-```text
-FAISS
-```
-
-## Additional Retrieval Systems
-
-* BM25
-* graph propagation
-* reranking layers
-* workflow reconstruction
-* reasoning traces
-
----
-
-# Supported Languages
-
-Currently supported:
-
-* Python
-* Eventually working to add other languages - feel free to help!
-
-Additional languages can be added through parser extensions.
-
----
-
-# Query Modes
-
-KernelMind routes queries into different execution modes.
-
-**Workflow Mode** - Deep graph traversal and execution reconstruction.
-
-**Symbol Lookup** - Precision-oriented retrieval with minimal expansion.
-
-**Architecture Mode** - Broader repository exploration.
-
-**General QA** - Balanced retrieval fallback.
-
----
-
-# TUI Interface
-
-KernelMind includes a Textual-based terminal interface featuring:
-
-* repository querying
-* retrieval observability
-* graph traces
-* ranked chunk inspection
-* streamed grounded answers
-* workflow visualization
-
-<p align="center">
-  <img src="assets/home-page.png" width="900"/>
-</p>
-<p align="center">
-  <img src="assets/actual-terminal.png" width="900"/>
-</p>
-
----
-
-# RAGAS Evaluation
-
-KernelMind includes evaluation support using:
-
-```text
-RAGAS
-```
-
-with local Ollama-hosted Qwen evaluation.
-
-## Results
-
-| Configuration           | Faithfulness | Answer Relevancy | Context Precision | Context Recall |
-| ----------------------- | ------------ | ---------------- | ----------------- | -------------- |
-| Graph Expansion Enabled | 0.6080       | 0.7697           | 0.5962            | 0.5357         |
-| Graph Expansion Relaxed | 0.6356       | 0.8478           | 0.4732            | 0.5714         |
-
----
-
-# Interpreting The Results
-
-The evaluation surfaced an important retrieval tradeoff:
-
-* stricter graph traversal improved precision
-* relaxed traversal improved workflow continuity and answer relevancy
-* broader graph expansion improved recall
-* excessive traversal suppression reduced execution-chain visibility
-
-This is currently one of the most interesting active areas of experimentation in the project.
-
-The system is effectively balancing:
-
-```text
-precision ↔ recall
-semantic locality ↔ workflow continuity
-```
-
-which is a surprisingly deep rabbit hole once graph propagation enters the picture.
-
----
-
-# Current Features
-
-* Hybrid retrieval
-* FAISS vector search
-* BM25 lexical retrieval
-* Graph-aware expansion
-* Propagation scoring
-* Cross-encoder reranking
-* Query-aware traversal
-* Workflow reconstruction
-* Reasoning traces
-* Grounded generation
-* Persistent repository runtimes
-* Textual-based TUI
-* Local-first execution - well, *mostly!*
-
----
-
-# Example CLI Flow
+### Installation
 
 ```bash
-python -m app.tui
+# Clone
+git clone <repo>
+cd kernel-mind
+
+# Backend
+uv sync --dev
+
+# Frontend
+cd ui && npm install && cd ..
+
+# Environment
+cp .env.example .env
+# Edit .env with your API keys
 ```
 
-```text
-Query → Retrieval → Expansion → Reranking → Grounded Response
+### Run with Docker (Recommended)
+
+```bash
+# Optional once (only needed for OpenAI/Sarvam API keys)
+cp .env.example .env
+
+docker compose up --build
 ```
 
----
+Starts API + UI + Ollama and pulls `llama3.1`.
 
-# Why KernelMind Exists
+- UI: http://localhost:5173  
+- API: http://localhost:8000  
 
-Most repository assistants:
+First build is slow (embeddings stack). Re-runs are much faster.
 
-* retrieve disconnected chunks
-* ignore execution structure
-* lose workflow continuity
-* hallucinate relationships
-* flatten repositories into embeddings
+### Run Locally
 
-KernelMind attempts to preserve:
+```bash
+# Terminal 1: API
+uv run uvicorn api.main:app --reload --host 0.0.0.0 --port 8000
 
-* execution topology
-* call relationships
-* workflow causality
-* repository structure
-* retrieval transparency
+# Terminal 2: UI
+cd ui && npm run dev
 
-while still remaining practical to run locally.
+# Terminal 3: Ollama (optional)
+ollama serve
+```
 
-___
+## Configuration
 
-# Contributions
+Copy `.env.example` to `.env` and configure:
 
-Contributions are welcome.
+```bash
+# LLM Provider: ollama, openai, sarvam
+LLM_PROVIDER=ollama
+LLM_MODEL=llama3.1
 
-Especially if you enjoy:
+# API Keys (for cloud providers)
+OPENAI_API_KEY=your_key
+SARVAM_API_KEY=your_key
 
-* retrieval systems
-* graph reasoning
-* semantic search
-* code intelligence
-* information retrieval
-* systems engineering
-* debugging graph propagation at 2 AM
+# Ollama (local)
+OLLAMA_BASE_URL=http://localhost:11434
 
-Open issues, ideas, experiments, benchmarks, weird retrieval failures, and improvements are all appreciated.
+# Embedding model
+EMBEDDING_MODEL=sentence-transformers/all-MiniLM-L6-v2
+```
 
----
+## Usage
+
+### Web UI
+
+1. Open http://localhost:5173
+2. Enter repository URL (or leave empty for default)
+3. Select LLM provider
+4. Enter API key if using cloud provider
+5. Click "Start Indexing"
+6. Watch progress log
+7. Chat with the repository
+
+### CLI Chat (Testing)
+
+```bash
+uv run python chat_cli.py full-stack-fastapi-template
+```
+
+## Project Structure
+
+```
+kernel-mind/
+├── api/                    # FastAPI backend
+│   ├── main.py            # REST + WebSocket endpoints
+│   └── services/          # Indexer, Retriever, Generator
+├── ui/                     # Svelte 5 frontend
+│   ├── src/
+│   │   ├── App.svelte     # Main layout
+│   │   ├── lib/
+│   │   │   ├── components/  # SetupPanel, FileTree, CodeViewer, TraceGraph, ChatSidebar
+│   │   │   ├── stores/      # Svelte stores (repo, progress, chat, trace)
+│   │   │   └── api.js       # API client + WebSocket
+│   │   └── main.js
+│   └── package.json
+├── chat_cli.py             # Simple CLI for testing
+├── docker-compose.yml      # Full stack deployment
+├── Dockerfile.api          # API container
+├── ui/Dockerfile           # UI container
+└── pyproject.toml          # Python deps + tooling
+```
+
+## Development
+
+### Linting & Formatting
+
+```bash
+uv run ruff check .
+uv run ruff format .
+```
+
+### Tests
+
+```bash
+uv run pytest tests/ -v
+```
+
+### Type Checking
+
+```bash
+uv run mypy .
+```
+
+## Architecture Details
+
+### Retrieval Pipeline
+
+1. **Hybrid Retrieval**: BM25 + Embeddings (Sentence Transformers) with RRF
+2. **Graph Expansion**: Query-aware propagation with depth decay
+3. **Graph Ranking**: Propagation score + proximity + connectivity + query overlap + operation match
+4. **Cross-Encoder Reranking**: ms-marco-MiniLM-L-6-v2
+
+### Graph
+
+- NetworkX DiGraph with weighted edges
+- Edge types: call, framework, semantic
+- Serialization for persistence
+
+### LLM Providers
+
+- **Ollama**: Local models (llama3.1, codellama, mistral)
+- **OpenAI**: gpt-4o, gpt-4o-mini, gpt-3.5-turbo
+- **Sarvam**: sarvam-105b
+
+### Prompt Templates
+
+YAML-based templates in `generation/prompts/` with LangChain's ChatPromptTemplate.
+
+## License
+
+MIT

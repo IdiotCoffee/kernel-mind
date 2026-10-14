@@ -36,8 +36,11 @@ class RepositoryRuntime:
         chunks,
         graph,
         embedding_model="sentence-transformers/all-MiniLM-L6-v2",
-        device="cuda",
+        device=None,
+        *,
+        skip_encode: bool = False,
     ):
+        from utils.device import get_device
 
         self.repo_id = repo_id
 
@@ -47,6 +50,7 @@ class RepositoryRuntime:
         self.graph = graph
 
         self.embedding_model = embedding_model
+        device = device or get_device()
 
         self.device = device
 
@@ -58,6 +62,7 @@ class RepositoryRuntime:
             chunks=chunks,
             model_name=embedding_model,
             device=device,
+            skip_encode=skip_encode,
         )
 
         self.bm25_retriever = BM25Retriever(
@@ -147,7 +152,7 @@ class RepositoryRuntime:
     def load(
         cls,
         repo_id,
-        device="cuda",
+        device=None,
     ):
 
         chunks = load_chunks(repo_id)
@@ -159,6 +164,7 @@ class RepositoryRuntime:
             chunks=chunks,
             graph=graph,
             device=device,
+            skip_encode=True,
         )
 
         # -----------------------------------

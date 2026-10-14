@@ -153,7 +153,7 @@ class HybridRetriever:
     # =====================================================
 
     @classmethod
-    def from_chunks(cls, chunks, embedding_model="sentence-transformers/all-MiniLM-L6-v2", device="cuda"):
+    def from_chunks(cls, chunks, embedding_model="sentence-transformers/all-MiniLM-L6-v2", device="cpu"):
         """Create HybridRetriever from chunks directly."""
         from retrieval.bm25 import BM25Retriever
         from retrieval.embeddings import EmbeddingRetriever

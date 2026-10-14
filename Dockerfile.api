@@ -1,0 +1,40 @@
+# Dockerfile for API
+FROM python:3.11-slim
+
+WORKDIR /app
+
+# Install system dependencies (git for repo clone; build tools for native wheels)
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    git \
+    build-essential \
+    && rm -rf /var/lib/apt/lists/*
+
+# Install uv
+COPY --from=ghcr.io/astral-sh/uv:latest /uv /usr/local/bin/uv
+
+# Copy dependency manifests first for better layer caching
+COPY pyproject.toml uv.lock ./
+
+# Install runtime deps only (no dev/eval extras)
+RUN uv sync --frozen --no-dev --no-install-project
+
+# Copy application source
+COPY api ./api
+COPY chat ./chat
+COPY db ./db
+COPY download ./download
+COPY generation ./generation
+COPY graph ./graph
+COPY indexing ./indexing
+COPY parser ./parser
+COPY retrieval ./retrieval
+COPY routing ./routing
+COPY storage ./storage
+COPY utils ./utils
+
+# Install the project itself (editable not needed in image)
+RUN uv sync --frozen --no-dev
+
+EXPOSE 8000
+
+CMD ["uv", "run", "uvicorn", "api.main:app", "--host", "0.0.0.0", "--port", "8000"]

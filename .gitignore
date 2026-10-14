@@ -1,20 +1,41 @@
-.kernelmind
+# Python
 __pycache__/
 *.py[cod]
-*.pyc
+*$py.class
+*.so
+.pytest_cache/
+.coverage
+.mypy_cache/
+.tox/
 
-# ============================
 # Virtual environments
-# ============================
-.kernelmind/
-.env/
-.env
-.env*/
+.venv/
 venv/
-venv*/
+env/
 
-# ============================
-# Local repos downloaded by KernelMind
-# ============================repos/
-kernelmind-v2/
+# Build artifacts
+dist/
+build/
+*.egg-info/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Project specific
+.kernelmind/
 repos/
+assets/
+.env
+*.log
+
+# UI build
+ui/dist/
+ui/node_modules/
+api/dist/

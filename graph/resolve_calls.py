@@ -8,19 +8,19 @@ from db.models import CodeChunk
 
 def build_symbol_map(
     chunks: list[CodeChunk],
-) -> dict[str, str]:
+) -> dict[str, list[str]]:
     """
-    Maps:
+    Maps short names to all matching FQNs.
 
         authenticate
             ->
-        backend.app.crud.authenticate
+        [backend.app.crud.authenticate, ...]
     """
 
-    symbol_map = {}
+    symbol_map: dict[str, list[str]] = {}
 
     for chunk in chunks:
-        symbol_map[chunk.name] = chunk.fqn
+        symbol_map.setdefault(chunk.name, []).append(chunk.fqn)
 
     return symbol_map
 
@@ -32,7 +32,7 @@ def build_symbol_map(
 
 def resolve_calls_for_chunk(
     chunk: CodeChunk,
-    symbol_map: dict[str, str],
+    symbol_map: dict[str, list[str]],
 ) -> list[str]:
 
     resolved = []
@@ -43,30 +43,57 @@ def resolve_calls_for_chunk(
         name = call.split(".")[-1]
 
         # -----------------------------------
-        # Local symbol resolution
-        # -----------------------------------
-
-        if name in symbol_map:
-            resolved.append(symbol_map[name])
-
-            continue
-
-        # -----------------------------------
-        # Import resolution
+        # Prefer import map (handles crud.update_user etc.)
         # -----------------------------------
 
         if name in import_map:
-            resolved.append(import_map[name])
+            target = import_map[name]
+            if target != chunk.fqn:
+                resolved.append(target)
+            continue
 
+        if call in import_map:
+            target = import_map[call]
+            if target != chunk.fqn:
+                resolved.append(target)
             continue
 
         # -----------------------------------
-        # Fallback
+        # Local / global symbol resolution
+        # Prefer same-module match; never self-edge
         # -----------------------------------
 
-        resolved.append(call)
+        candidates = symbol_map.get(name, [])
+        same_module = [fqn for fqn in candidates if fqn.rsplit(".", 1)[0] == chunk.module]
+        pick_from = same_module or candidates
 
-    return list(set(resolved))
+        chosen = None
+        for fqn in pick_from:
+            if fqn != chunk.fqn:
+                chosen = fqn
+                break
+
+        if chosen:
+            resolved.append(chosen)
+            continue
+
+        # -----------------------------------
+        # Fallback (unresolved external / builtin)
+        # -----------------------------------
+
+        if call != chunk.fqn and name != chunk.name:
+            resolved.append(call)
+
+    # Preserve order, drop dupes
+    seen = set()
+    unique = []
+    for item in resolved:
+        if item in seen:
+            continue
+        seen.add(item)
+        unique.append(item)
+
+    return unique
 
 
 # =====================================================

@@ -1,8 +1,6 @@
 import shutil
 from pathlib import Path
 
-import torch
-
 from chat.chat_session import (
     start_chat_session,
 )
@@ -15,6 +13,7 @@ from graph.build_graph import (
 from indexing.build_repository import (
     build_repository,
 )
+from utils.device import get_device
 from utils.tui_helpers import extract_repo_name, load_chunks
 
 # =====================================================
@@ -23,15 +22,7 @@ from utils.tui_helpers import extract_repo_name, load_chunks
 
 DEFAULT_REPO = "https://github.com/fastapi/full-stack-fastapi-template"
 
-# Auto-detect device
-DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
-
 REBUILD = True
-
-
-def get_device() -> str:
-    """Get the compute device, auto-detecting CUDA availability."""
-    return "cuda" if torch.cuda.is_available() else "cpu"
 
 
 # =====================================================

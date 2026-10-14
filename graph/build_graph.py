@@ -101,6 +101,12 @@ def build_graph(
         weighted_calls = []
 
         for call in chunk.calls:
+            # Skip unresolved externals that aren't graph nodes yet — they still
+            # get added by NetworkX as dangling nodes; keep only resolved-looking
+            # targets or same-repo symbols. Self-edges are never useful here.
+            if call == chunk.fqn:
+                continue
+
             edge_type, edge_weight = classify_edge(call)
 
             weighted_calls.append(

@@ -5,7 +5,7 @@ def build_runtime_from_repo(
     repo_id,
     chunks,
     graph,
-    device="cuda",
+    device="cpu",
 ):
     """
     Build + persist repository runtime.

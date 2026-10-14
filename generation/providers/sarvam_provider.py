@@ -12,7 +12,7 @@ from generation.providers.base import LLMProvider
 class SarvamProvider(LLMProvider):
     """Sarvam AI LLM provider."""
 
-    def __init__(self, api_key: str, model: str = "sarvam-m"):
+    def __init__(self, api_key: str, model: str = "sarvam-105b"):
         self.client = SarvamAI(api_subscription_key=api_key)
         self.model = model
 

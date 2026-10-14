@@ -121,7 +121,11 @@ class QueryExecutor:
 
         # Compute confidence and trace
         confidence = compute_confidence(results)
-        trace = build_reasoning_trace(results)
+        trace = build_reasoning_trace(
+            results,
+            graph=self.runtime.graph,
+            chunk_lookup=self.runtime.chunk_lookup,
+        )
 
         # Stream or return
         if stream:
@@ -135,21 +139,24 @@ class QueryExecutor:
         results,
         mode: QueryMode,
         confidence: dict,
-        trace: list,
+        trace,
     ):
         """Print streaming response to console."""
 
         print(f"\nGenerating {mode.value} response...\n")
         print(f"[CONFIDENCE] {confidence['label']} ({confidence['score']})\n")
 
-        if trace:
-            print("[REASONING TRACE]\n")
-            for i, node in enumerate(trace):
-                short = node["fqn"].split(".")[-1] if isinstance(node, dict) else node.split(".")[-1]
-                if i < len(trace) - 1:
-                    print(f"{short} ->")
-                else:
-                    print(short)
+        nodes = trace.get("nodes", []) if isinstance(trace, dict) else (trace or [])
+        edges = trace.get("edges", []) if isinstance(trace, dict) else []
+        if nodes:
+            print(f"[REASONING TRACE] {len(nodes)} nodes, {len(edges)} edges\n")
+            for node in nodes:
+                short = node["fqn"].split(".")[-1]
+                print(f"  d{node.get('depth', 0)} {short}")
+            for edge in edges:
+                print(
+                    f"  {edge['source'].split('.')[-1]} -> {edge['target'].split('.')[-1]}"
+                )
             print()
 
         stream = self.answer_generator.generate(
