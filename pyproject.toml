@@ -60,29 +60,20 @@ requires = ["setuptools>=61.0", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools.packages.find]
-where = ["."]
+where = ["src", "apps"]
 include = [
+    "kernel_mind*",
     "api*",
-    "chat*",
-    "db*",
-    "download*",
-    "evaluation*",
-    "generation*",
-    "graph*",
-    "indexing*",
-    "parser*",
-    "retrieval*",
-    "routing*",
-    "storage*",
-    "utils*",
 ]
 exclude = [
     "tests*",
     "assets*",
     "repos*",
-    "tui*",
-    "ui*",
+    "scripts*",
 ]
+
+[tool.setuptools.package-data]
+kernel_mind = ["**/*.yaml", "**/*.yml"]
 
 # Use CPU torch wheels (avoids ~GB of CUDA/nvidia packages in Docker & local installs).
 # For GPU: change the index URL to https://download.pytorch.org/whl/cu128 (or your CUDA version).
@@ -97,7 +88,7 @@ torch = { index = "pytorch-cpu" }
 [tool.ruff]
 line-length = 100
 target-version = "py311"
-src = ["."]
+src = ["src", "apps", "scripts", "tests"]
 exclude = [
     ".git",
     ".venv",
@@ -109,6 +100,7 @@ exclude = [
     "*.egg-info",
     "dist",
     "build",
+    "apps/ui",
 ]
 
 [tool.ruff.lint]
@@ -146,18 +138,7 @@ line-ending = "lf"
 [tool.ruff.lint.isort]
 known-first-party = [
     "api",
-    "chat",
-    "db",
-    "download",
-    "evaluation",
-    "generation",
-    "graph",
-    "indexing",
-    "parser",
-    "retrieval",
-    "routing",
-    "storage",
-    "utils",
+    "kernel_mind",
 ]
 
 [tool.ruff.lint.pyupgrade]
@@ -168,10 +149,12 @@ warn_return_any = true
 warn_unused_configs = true
 disallow_untyped_defs = false
 ignore_missing_imports = true
+mypy_path = "src:apps"
 exclude = [
     ".venv",
     "venv",
     "repos",
+    "apps/ui",
 ]
 
 [tool.pytest.ini_options]
@@ -179,3 +162,4 @@ testpaths = ["tests"]
 python_files = "test_*.py"
 python_functions = "test_*"
 addopts = "-v --tb=short"
+pythonpath = ["src", "apps"]

@@ -1,9 +1,9 @@
 from pathlib import Path
 
-from download.scan_repo import get_python_files
-from graph.build_graph import build_graph
-from graph.reverse_traversal import traverse_callers
-from parser.python.parser import (
+from kernel_mind.download.scan_repo import get_python_files
+from kernel_mind.graph.build_graph import build_graph
+from kernel_mind.graph.reverse_traversal import traverse_callers
+from kernel_mind.parser.python.parser import (
     parse_python_file,
 )
 

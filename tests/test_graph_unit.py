@@ -3,7 +3,7 @@ Unit tests for the Graph class (NetworkX-based).
 """
 
 
-from db.models import CodeChunk, Graph, GraphEdge
+from kernel_mind.db.models import CodeChunk, Graph, GraphEdge
 
 # Test constants
 TEST_WEIGHT_1 = 1.0

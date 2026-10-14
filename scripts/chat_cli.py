@@ -6,20 +6,16 @@ Usage:
   uv run python scripts/chat_cli.py <repo_id>
 """
 import sys
-from pathlib import Path
 
-# Repo root on sys.path so package imports work when run as a script
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-
-from generation.context_builder import build_context
-from generation.prompt_loader import format_prompt
-from generation.providers.factory import ProviderFactory
-from indexing.repository_runtime import RepositoryRuntime
-from retrieval.pipeline import retrieve_context
-from routing.confidence import compute_confidence
-from routing.modes import QueryMode
-from routing.traces import build_reasoning_trace
-from utils.device import get_device
+from kernel_mind.generation.context_builder import build_context
+from kernel_mind.generation.prompt_loader import format_prompt
+from kernel_mind.generation.providers.factory import ProviderFactory
+from kernel_mind.indexing.repository_runtime import RepositoryRuntime
+from kernel_mind.retrieval.pipeline import retrieve_context
+from kernel_mind.routing.confidence import compute_confidence
+from kernel_mind.routing.modes import QueryMode
+from kernel_mind.routing.traces import build_reasoning_trace
+from kernel_mind.utils.device import get_device
 
 MIN_ARGS = 2
 

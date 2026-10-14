@@ -1,9 +1,9 @@
-from graph.query import (
+from kernel_mind.graph.query import (
     find_path,
     get_callees,
     get_callers,
 )
-from indexing.repository_runtime import (
+from kernel_mind.indexing.repository_runtime import (
     RepositoryRuntime,
 )
 

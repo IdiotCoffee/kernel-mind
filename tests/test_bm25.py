@@ -1,8 +1,8 @@
 from pathlib import Path
 
-from download.scan_repo import get_python_files
-from parser.python.parser import parse_python_file
-from retrieval.bm25 import BM25Retriever
+from kernel_mind.download.scan_repo import get_python_files
+from kernel_mind.parser.python.parser import parse_python_file
+from kernel_mind.retrieval.bm25 import BM25Retriever
 
 REPO_NAME = "full-stack-fastapi-template"
 

@@ -1,8 +1,8 @@
-from indexing.repository_runtime import (
+from kernel_mind.indexing.repository_runtime import (
     RepositoryRuntime,
 )
-from retrieval.expand import expand_context
-from retrieval.pipeline import retrieve_context
+from kernel_mind.retrieval.expand import expand_context
+from kernel_mind.retrieval.pipeline import retrieve_context
 
 # =====================================================
 # Config

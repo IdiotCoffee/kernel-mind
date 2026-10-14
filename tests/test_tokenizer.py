@@ -4,7 +4,7 @@ Unit tests for the unified tokenizer.
 
 import pytest
 
-from retrieval.tokenizer import (
+from kernel_mind.retrieval.tokenizer import (
     LexicalTokenizer,
     TokenizerConfig,
     TokenizerMode,

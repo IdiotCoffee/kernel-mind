@@ -42,44 +42,32 @@ Repository reasoning assistant with graph-aware retrieval.
 
 ### Prerequisites
 
-- Python 3.11+
-- Node.js 20+
-- uv (recommended) or pip
-- Ollama (for local models) or API keys for OpenAI/Sarvam
-
-### Installation
-
-```bash
-# Clone
-git clone <repo>
-cd kernel-mind
-
-# Backend
-uv sync --dev
-
-# Frontend
-cd ui && npm install && cd ..
-
-# Environment
-cp .env.example .env
-# Edit .env with your API keys
-```
+- Docker (for the recommended path), or Python 3.11+ / Node.js 20+ / uv for local dev
+- [Ollama](https://ollama.com) on your machine with at least one model (`ollama pull llama3.1`), **or** an OpenAI/Sarvam API key entered in the UI
 
 ### Run with Docker (Recommended)
 
+No `.env` required for Ollama.
+
 ```bash
-# Optional once (only needed for OpenAI/Sarvam API keys)
-cp .env.example .env
+# On the host (once)
+ollama serve          # if not already running
+ollama pull llama3.1  # or any model you prefer
+
+# Linux: allow Docker to reach Ollama on the host
+# OLLAMA_HOST=0.0.0.0 ollama serve
 
 docker compose up --build
 ```
 
-Starts API + UI + Ollama and pulls `llama3.1`.
+Starts API + UI only. LLM calls go to **your host Ollama** (models you already installed).
 
 - UI: http://localhost:5173  
 - API: http://localhost:8000  
 
 First build is slow (embeddings stack). Re-runs are much faster.
+
+Cloud keys (OpenAI/Sarvam): enter them in the UI — they stay in the browser session and are not written to disk.
 
 ### Run Locally
 
@@ -88,31 +76,15 @@ First build is slow (embeddings stack). Re-runs are much faster.
 uv run uvicorn api.main:app --reload --host 0.0.0.0 --port 8000
 
 # Terminal 2: UI
-cd ui && npm run dev
+cd apps/ui && npm run dev
 
-# Terminal 3: Ollama (optional)
+# Terminal 3: Ollama
 ollama serve
 ```
 
 ## Configuration
 
-Copy `.env.example` to `.env` and configure:
-
-```bash
-# LLM Provider: ollama, openai, sarvam
-LLM_PROVIDER=ollama
-LLM_MODEL=llama3.1
-
-# API Keys (for cloud providers)
-OPENAI_API_KEY=your_key
-SARVAM_API_KEY=your_key
-
-# Ollama (local)
-OLLAMA_BASE_URL=http://localhost:11434
-
-# Embedding model
-EMBEDDING_MODEL=sentence-transformers/all-MiniLM-L6-v2
-```
+`.env` is optional. See `.env.example` for overrides (`OLLAMA_BASE_URL`, embedding models, etc.). API keys are meant to be entered in the UI, not stored in `.env`.
 
 ## Usage
 
@@ -129,30 +101,32 @@ EMBEDDING_MODEL=sentence-transformers/all-MiniLM-L6-v2
 ### CLI Chat (Testing)
 
 ```bash
-uv run python chat_cli.py full-stack-fastapi-template
+uv run python scripts/chat_cli.py full-stack-fastapi-template
 ```
 
 ## Project Structure
 
 ```
 kernel-mind/
-├── api/                    # FastAPI backend
-│   ├── main.py            # REST + WebSocket endpoints
-│   └── services/          # Indexer, Retriever, Generator
-├── ui/                     # Svelte 5 frontend
-│   ├── src/
-│   │   ├── App.svelte     # Main layout
-│   │   ├── lib/
-│   │   │   ├── components/  # SetupPanel, FileTree, CodeViewer, TraceGraph, ChatSidebar
-│   │   │   ├── stores/      # Svelte stores (repo, progress, chat, trace)
-│   │   │   └── api.js       # API client + WebSocket
-│   │   └── main.js
-│   └── package.json
-├── chat_cli.py             # Simple CLI for testing
-├── docker-compose.yml      # Full stack deployment
-├── Dockerfile.api          # API container
-├── ui/Dockerfile           # UI container
-└── pyproject.toml          # Python deps + tooling
+├── apps/
+│   ├── api/                # FastAPI backend
+│   │   ├── main.py         # REST + WebSocket endpoints
+│   │   └── services/       # Indexer, Retriever, Generator
+│   └── ui/                 # Svelte 5 frontend
+│       ├── src/
+│       │   ├── App.svelte
+│       │   ├── lib/
+│       │   │   ├── components/
+│       │   │   ├── stores/
+│       │   │   └── api.js
+│       │   └── main.js
+│       ├── Dockerfile
+│       └── package.json
+├── src/kernel_mind/        # Core library (parser, graph, retrieval, generation, …)
+├── scripts/                # Dev CLIs (chat_cli, main)
+├── docker-compose.yml
+├── Dockerfile.api
+└── pyproject.toml
 ```
 
 ## Development
@@ -199,7 +173,7 @@ uv run mypy .
 
 ### Prompt Templates
 
-YAML-based templates in `generation/prompts/` with LangChain's ChatPromptTemplate.
+YAML-based templates in `src/kernel_mind/generation/prompts/` with LangChain's ChatPromptTemplate.
 
 ## License
 

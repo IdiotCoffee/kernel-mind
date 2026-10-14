@@ -1,7 +1,7 @@
-from graph.reverse_traversal import (
+from kernel_mind.graph.reverse_traversal import (
     traverse_callers,
 )
-from indexing.repository_runtime import (
+from kernel_mind.indexing.repository_runtime import (
     RepositoryRuntime,
 )
 

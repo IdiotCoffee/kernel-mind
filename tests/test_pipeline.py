@@ -1,7 +1,7 @@
-from indexing.repository_runtime import (
+from kernel_mind.indexing.repository_runtime import (
     RepositoryRuntime,
 )
-from retrieval.pipeline import (
+from kernel_mind.retrieval.pipeline import (
     retrieve_context,
 )
 

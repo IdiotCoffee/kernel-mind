@@ -56,19 +56,18 @@ assets/
 *.db
 
 # UI (Vite / Node)
-ui/node_modules/
-ui/dist/
-ui/.vite/
-ui/.turbo/
-ui/coverage/
-ui/*.local
-ui/.env
-ui/.env.*
-!ui/.env.example
+apps/ui/node_modules/
+apps/ui/dist/
+apps/ui/.vite/
+apps/ui/.turbo/
+apps/ui/coverage/
+apps/ui/*.local
+apps/ui/.env
+apps/ui/.env.*
+!apps/ui/.env.example
 
 # API local build leftovers
-api/dist/
-api/**/__pycache__/
+apps/api/**/__pycache__/
 
 # Docker / compose overrides (local only)
 docker-compose.override.yml

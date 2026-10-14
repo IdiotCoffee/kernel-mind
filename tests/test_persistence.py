@@ -1,13 +1,13 @@
 import shutil
 from pathlib import Path
 
-from download.scan_repo import get_python_files
-from graph.build_graph import build_graph
-from indexing.build_repository import build_repository
-from indexing.repository_runtime import (
+from kernel_mind.download.scan_repo import get_python_files
+from kernel_mind.graph.build_graph import build_graph
+from kernel_mind.indexing.build_repository import build_repository
+from kernel_mind.indexing.repository_runtime import (
     RepositoryRuntime,
 )
-from parser.python.parser import (
+from kernel_mind.parser.python.parser import (
     parse_python_file,
 )
 

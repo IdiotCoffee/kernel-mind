@@ -2,7 +2,7 @@ import os
 
 from dotenv import load_dotenv
 
-from generation.providers.sarvam_provider import SarvamProvider
+from kernel_mind.generation.providers.sarvam_provider import SarvamProvider
 
 load_dotenv()
 

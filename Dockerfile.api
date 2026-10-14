@@ -18,19 +18,9 @@ COPY pyproject.toml uv.lock ./
 # Install runtime deps only (no dev/eval extras)
 RUN uv sync --frozen --no-dev --no-install-project
 
-# Copy application source
-COPY api ./api
-COPY chat ./chat
-COPY db ./db
-COPY download ./download
-COPY generation ./generation
-COPY graph ./graph
-COPY indexing ./indexing
-COPY parser ./parser
-COPY retrieval ./retrieval
-COPY routing ./routing
-COPY storage ./storage
-COPY utils ./utils
+# Copy application source (src layout + FastAPI app)
+COPY src ./src
+COPY apps/api ./apps/api
 
 # Install the project itself (editable not needed in image)
 RUN uv sync --frozen --no-dev
