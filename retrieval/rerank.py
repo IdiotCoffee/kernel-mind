@@ -1,4 +1,3 @@
-from typing import List
 
 from sentence_transformers import CrossEncoder
 
@@ -20,7 +19,7 @@ class CrossEncoderReranker:
         self,
         query: str,
         chunk,
-    ) -> List[str]:
+    ) -> list[str]:
 
         parts = [
             f"FQN: {chunk.fqn}",
@@ -40,10 +39,10 @@ class CrossEncoderReranker:
     def rerank(
         self,
         query: str,
-        candidates: List[dict],
+        candidates: list[dict],
         chunk_lookup: dict,
         top_k: int = 10,
-    ) -> List[dict]:
+    ) -> list[dict]:
         print("\ncross-encoder in progress...")
         pairs = []
 
@@ -91,7 +90,7 @@ class CrossEncoderReranker:
 
         reranked = []
 
-        for (item, chunk), score in zip(valid_candidates, scores):
+        for (item, _chunk), score in zip(valid_candidates, scores, strict=False):
             # -----------------------------------
             # Min-max normalization
             # -----------------------------------

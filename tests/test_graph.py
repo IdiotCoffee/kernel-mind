@@ -1,8 +1,8 @@
-import os
+from pathlib import Path
 
 from download.scan_repo import get_python_files
 from graph.build_graph import build_graph
-from graph.traversal import traverse_call_graph
+from graph.reverse_traversal import traverse_callers
 from parser.python.parser import (
     parse_python_file,
 )
@@ -13,10 +13,8 @@ from parser.python.parser import (
 
 REPO_NAME = "full-stack-fastapi-template"
 
-REPO_PATH = os.path.join(
-    "repos",
-    REPO_NAME,
-)
+REPO_PATH = Path("repos") / REPO_NAME
+
 
 # =====================================================
 # Parse Repository
@@ -67,7 +65,7 @@ def test_graph_traversal():
 
     graph = build_graph(chunks)
 
-    print(f"Graph nodes: {len(graph)}")
+    print(f"Graph nodes: {len(graph.nodes)}")
 
     # -----------------------------------
     # Display Sample FQNs
@@ -75,10 +73,13 @@ def test_graph_traversal():
 
     print("\nLoaded FQNs:\n")
 
-    for i, key in enumerate(graph.keys()):
-        print(key)
+    MAX_DISPLAY_NODES = 20
 
-        if i >= 20:
+    for i, key in enumerate(graph.nodes):
+        node_type = graph.get_node_type(key)
+        print(f"{key} (type={node_type})")
+
+        if i >= MAX_DISPLAY_NODES:
             break
 
     # -----------------------------------
@@ -95,7 +96,7 @@ def test_graph_traversal():
     # Traversal
     # -----------------------------------
 
-    results = traverse_call_graph(
+    results = traverse_callers(
         start_fqn=start_fqn,
         graph=graph,
         max_depth=4,
@@ -131,7 +132,7 @@ def test_graph_traversal():
             print("\nCALLS:\n")
 
             for edge in item["calls"][:10]:
-                print(f"  -> {edge.target} [{edge.edge_type}] (w={edge.weight})")
+                print(f"  -> {edge['target']} [{edge['edge_type']}] (w={edge['weight']})")
 
         # -----------------------------------
         # Called By
@@ -141,7 +142,7 @@ def test_graph_traversal():
             print("\nCALLED BY:\n")
 
             for edge in item["called_by"][:10]:
-                print(f"  <- {edge.target} [{edge.edge_type}] (w={edge.weight})")
+                print(f"  <- {edge['target']} [{edge['edge_type']}] (w={edge['weight']})")
 
         print()
 

@@ -1,4 +1,4 @@
-import os
+from pathlib import Path
 
 from download.scan_repo import get_python_files
 from parser.python.parser import parse_python_file
@@ -6,10 +6,7 @@ from retrieval.hybrid import HybridRetriever
 
 REPO_NAME = "full-stack-fastapi-template"
 
-REPO_PATH = os.path.join(
-    "repos",
-    REPO_NAME,
-)
+REPO_PATH = Path("repos") / REPO_NAME
 
 
 def load_chunks(repo_path):
@@ -39,7 +36,7 @@ print(f"\nLoaded chunks: {len(chunks)}")
 
 print("\nBuilding hybrid retriever...")
 
-retriever = HybridRetriever(
+retriever = HybridRetriever.from_chunks(
     chunks=chunks,
     device="cuda",
 )

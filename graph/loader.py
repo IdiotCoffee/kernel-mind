@@ -1,17 +1,16 @@
-from typing import Dict
 
 from pymongo.collection import Collection
 
 from db.models import GraphEdge, GraphNode
 
 
-def load_graph(collection: Collection) -> Dict[str, GraphNode]:
+def load_graph(collection: Collection) -> dict[str, GraphNode]:
     """
     Load parsed chunks from MongoDB
     and construct weighted graph edges.
     """
 
-    graph: Dict[str, GraphNode] = {}
+    graph: dict[str, GraphNode] = {}
 
     cursor = collection.find({})
 

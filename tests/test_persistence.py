@@ -1,7 +1,6 @@
-import os
 import shutil
+from pathlib import Path
 
-# from pymongo import MongoClient
 from download.scan_repo import get_python_files
 from graph.build_graph import build_graph
 from indexing.build_repository import build_repository
@@ -18,10 +17,8 @@ from parser.python.parser import (
 
 REPO_NAME = "full-stack-fastapi-template"
 
-REPO_PATH = os.path.join(
-    "repos",
-    REPO_NAME,
-)
+REPO_PATH = Path("repos") / REPO_NAME
+
 
 # =====================================================
 # Chunk Loader
@@ -58,26 +55,12 @@ def test_real_repository_persistence():
     # Remove old artifacts
     # -------------------------------------------------
 
-    repo_storage_path = os.path.join(
-        ".kernelmind",
-        "repos",
-        REPO_NAME,
-    )
+    repo_storage_path = Path(".kernelmind") / "repos" / REPO_NAME
 
-    if os.path.exists(repo_storage_path):
+    if repo_storage_path.exists():
         print("\nRemoving old repository artifacts...\n")
 
         shutil.rmtree(repo_storage_path)
-
-    # -------------------------------------------------
-    # Mongo
-    # -------------------------------------------------
-
-    # client = MongoClient("mongodb://localhost:27017")
-
-    # db = client["github-companion"]
-
-    # collection = db["chunks"]
 
     # -------------------------------------------------
     # Parse repository
@@ -96,7 +79,7 @@ def test_real_repository_persistence():
 
     graph = build_graph(chunks)
 
-    print(f"Graph nodes: {len(graph)}")
+    print(f"Graph nodes: {len(graph.nodes)}")
 
     # -------------------------------------------------
     # Build repository artifacts
@@ -136,7 +119,7 @@ def test_real_repository_persistence():
     # Validate graph
     # -------------------------------------------------
 
-    assert len(runtime.graph) > 0
+    assert len(runtime.graph.nodes) > 0
 
     # -------------------------------------------------
     # Validate semantic retrieval

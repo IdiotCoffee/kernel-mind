@@ -1,12 +1,10 @@
 import json
-import os
+from pathlib import Path
 
 from generation.answer_generator import (
     AnswerGenerator,
 )
-from generation.providers.sarvam_provider import (
-    SarvamProvider,
-)
+from generation.providers.factory import ProviderFactory
 from retrieval.pipeline import retrieve_context
 from routing.modes import QueryMode
 
@@ -17,16 +15,14 @@ def generate_eval_samples(runtime, benchmark_path, evaluation_mode=False):
     # Load Benchmarks
     # =====================================================
 
-    with open(benchmark_path, "r") as f:
+    with Path(benchmark_path).open() as f:
         benchmarks = json.load(f)
 
     # =====================================================
     # Provider + Generator
     # =====================================================
 
-    provider = SarvamProvider(
-        api_key=os.getenv("SARVAM_API_KEY", ""),
-    )
+    provider = ProviderFactory.create_from_env()
 
     generator = AnswerGenerator(
         provider=provider,

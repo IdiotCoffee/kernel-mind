@@ -1,6 +1,5 @@
 import ast
 from pathlib import Path
-from typing import List
 
 from db.models import CodeChunk
 from utils.parser_utils import extract_calls, generate_id
@@ -13,12 +12,12 @@ def extract_functions(
     path: str,
     repo_path: str,
     imports: dict[str, str],
-) -> List[CodeChunk]:
+) -> list[CodeChunk]:
     """Extract function definitions from the AST tree."""
-    chunks: List[CodeChunk] = []
+    chunks: list[CodeChunk] = []
 
     for node in tree.body:
-        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+        if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
             code = ast.get_source_segment(source, node)
             if not code:
                 continue

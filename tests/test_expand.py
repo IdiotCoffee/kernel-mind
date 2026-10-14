@@ -58,6 +58,7 @@ def test_graph_expansion():
     results = expand_context(
         seed_results=seed_results,
         graph=runtime.graph,
+        query=QUERY,
         max_depth=3,
         max_nodes=25,
     )
@@ -89,7 +90,7 @@ def test_graph_expansion():
             print("\nCALLS:\n")
 
             for edge in item["calls"][:5]:
-                print(f"  -> {edge.target} [{edge.edge_type}] (w={edge.weight})")
+                print(f"  -> {edge['target']} [{edge['edge_type']}] (w={edge['weight']})")
 
         # ---------------------------------------------
         # Called by
@@ -99,7 +100,7 @@ def test_graph_expansion():
             print("\nCALLED BY:\n")
 
             for edge in item["called_by"][:5]:
-                print(f"  <- {edge.target} [{edge.edge_type}] (w={edge.weight})")
+                print(f"  <- {edge['target']} [{edge['edge_type']}] (w={edge['weight']})")
 
         print()
 

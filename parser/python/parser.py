@@ -1,5 +1,5 @@
 import ast
-from typing import List
+from pathlib import Path
 
 from db.models import CodeChunk
 from download.scan_repo import get_module_name
@@ -8,9 +8,9 @@ from parser.python.extract_functions import extract_functions
 from parser.python.extract_imports import extract_imports
 
 
-def parse_python_file(path: str, repo_path: str) -> List[CodeChunk]:
+def parse_python_file(path: str, repo_path: str) -> list[CodeChunk]:
     """Parse a Python file and extract code chunks (functions, classes, methods, and imports)."""
-    with open(path, "r", encoding="utf-8") as f:
+    with Path(path).open(encoding="utf-8") as f:
         source = f.read()
 
     try:
@@ -21,7 +21,7 @@ def parse_python_file(path: str, repo_path: str) -> List[CodeChunk]:
     imports = extract_imports(tree)
     module_name = get_module_name(repo_path, path)
 
-    chunks: List[CodeChunk] = []
+    chunks: list[CodeChunk] = []
 
     chunks.extend(
         extract_functions(tree, source, module_name, path, repo_path, imports)

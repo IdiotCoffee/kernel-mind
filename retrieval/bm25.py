@@ -1,4 +1,3 @@
-from typing import List
 
 from rank_bm25 import BM25Okapi
 
@@ -9,7 +8,7 @@ from retrieval.tokenizer import bm25_tokenize
 class BM25Retriever:
     def __init__(
         self,
-        chunks: List[CodeChunk],
+        chunks: list[CodeChunk],
     ):
         self.chunks = chunks
 
@@ -80,7 +79,7 @@ class BM25Retriever:
         self,
         query: str,
         top_k: int = 10,
-    ) -> List[dict]:
+    ) -> list[dict]:
 
         tokenized_query = bm25_tokenize(query)
 

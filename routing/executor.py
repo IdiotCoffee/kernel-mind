@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+
 from generation.answer_generator import AnswerGenerator
 from retrieval.pipeline import retrieve_context
 from routing.confidence import compute_confidence
@@ -86,12 +87,12 @@ class QueryExecutor:
     ):
         """
         Execute a query with the given mode.
-        
+
         Args:
             query: User query string
             mode: QueryMode for routing
             stream: Whether to stream the response (default: True)
-        
+
         Returns:
             Dict with results, confidence, trace, and response (if stream=False)
             or prints the response (if stream=True)
@@ -140,7 +141,7 @@ class QueryExecutor:
 
         print(f"\nGenerating {mode.value} response...\n")
         print(f"[CONFIDENCE] {confidence['label']} ({confidence['score']})\n")
-        
+
         if trace:
             print("[REASONING TRACE]\n")
             for i, node in enumerate(trace):

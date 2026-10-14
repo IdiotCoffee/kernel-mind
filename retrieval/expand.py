@@ -1,6 +1,5 @@
 import heapq
 import math
-from typing import List
 
 from db.models import Graph
 from retrieval.operations import compute_operation_match_score
@@ -35,12 +34,12 @@ def compute_weighted_connectivity(node) -> float:
 
 
 def expand_context(
-    seed_results: List[dict],
+    seed_results: list[dict],
     graph: Graph,
     query: str,
     max_depth: int = 2,
     max_nodes: int = 25,
-) -> List[dict]:
+) -> list[dict]:
     """
         Query-aware graph expansion.
 
@@ -58,7 +57,7 @@ def expand_context(
 
     best_scores = {}
 
-    results: List[dict] = []
+    results: list[dict] = []
 
     # -------------------------------------------------
     # Priority queue

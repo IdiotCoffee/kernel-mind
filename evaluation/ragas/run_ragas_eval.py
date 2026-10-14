@@ -3,9 +3,6 @@
 from ragas import evaluate
 from ragas.metrics import (
     Faithfulness,
-    LLMContextPrecisionWithoutReference,
-    LLMContextRecall,
-    ResponseRelevancy,
 )
 from ragas.run_config import RunConfig
 

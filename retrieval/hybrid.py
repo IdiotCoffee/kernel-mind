@@ -1,5 +1,4 @@
 from collections import defaultdict
-from typing import List
 
 from retrieval.rank import compute_query_overlap
 
@@ -22,10 +21,10 @@ class HybridRetriever:
 
     def reciprocal_rank_fusion(
         self,
-        bm25_results: List[dict],
-        embedding_results: List[dict],
+        bm25_results: list[dict],
+        embedding_results: list[dict],
         k: int = 60,
-    ) -> List[dict]:
+    ) -> list[dict]:
         """
         Reciprocal Rank Fusion (RRF)
 
@@ -85,8 +84,8 @@ class HybridRetriever:
     def rerank_by_query_alignment(
         self,
         query: str,
-        candidates: List[dict],
-    ) -> List[dict]:
+        candidates: list[dict],
+    ) -> list[dict]:
         """
         Re-anchor hybrid retrieval results
         to query intent BEFORE graph expansion.
@@ -150,6 +149,29 @@ class HybridRetriever:
         return reranked
 
     # =====================================================
+    # Factory
+    # =====================================================
+
+    @classmethod
+    def from_chunks(cls, chunks, embedding_model="sentence-transformers/all-MiniLM-L6-v2", device="cuda"):
+        """Create HybridRetriever from chunks directly."""
+        from retrieval.bm25 import BM25Retriever
+        from retrieval.embeddings import EmbeddingRetriever
+
+        embedding_retriever = EmbeddingRetriever(
+            chunks=chunks,
+            model_name=embedding_model,
+            device=device,
+        )
+
+        bm25_retriever = BM25Retriever(chunks=chunks)
+
+        return cls(
+            embedding_retriever=embedding_retriever,
+            bm25_retriever=bm25_retriever,
+        )
+
+    # =====================================================
     # Search
     # =====================================================
 
@@ -157,7 +179,7 @@ class HybridRetriever:
         self,
         query: str,
         top_k: int = 10,
-    ) -> List[dict]:
+    ) -> list[dict]:
 
         # -----------------------------------
         # BM25 retrieval

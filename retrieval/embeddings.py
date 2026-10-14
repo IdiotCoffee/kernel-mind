@@ -1,4 +1,3 @@
-from typing import List
 
 import faiss
 import numpy as np
@@ -10,7 +9,7 @@ from db.models import CodeChunk
 class EmbeddingRetriever:
     def __init__(
         self,
-        chunks: List[CodeChunk],
+        chunks: list[CodeChunk],
         model_name: str = "sentence-transformers/all-MiniLM-L6-v2",
         device: str = "cuda",
     ):
@@ -100,7 +99,7 @@ class EmbeddingRetriever:
         self,
         query: str,
         top_k: int = 10,
-    ) -> List[dict]:
+    ) -> list[dict]:
 
         # -----------------------------------
         # Encode query
@@ -130,7 +129,7 @@ class EmbeddingRetriever:
 
         for score, idx in zip(
             scores[0],
-            indices[0],
+            indices[0], strict=False,
         ):
             chunk = self.chunks[idx]
 

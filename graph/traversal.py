@@ -1,11 +1,10 @@
-from typing import Dict, List, Set
 
 from db.models import GraphNode
 
 
 def traverse_call_graph(
-    start_fqn: str, graph: Dict[str, GraphNode], max_depth: int = 5
-) -> List[dict]:
+    start_fqn: str, graph: dict[str, GraphNode], max_depth: int = 5
+) -> list[dict]:
     """
     Traverse a call graph using DFS.
 
@@ -19,11 +18,11 @@ def traverse_call_graph(
         ]
     """
 
-    visited: Set[str] = set()
+    visited: set[str] = set()
 
-    results: List[dict] = []
+    results: list[dict] = []
 
-    def dfs(current_fqn: str, depth: int, path: List[str]):
+    def dfs(current_fqn: str, depth: int, path: list[str]):
 
         if depth > max_depth:
             return

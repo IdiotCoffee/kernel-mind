@@ -1,4 +1,3 @@
-from typing import List, Set
 
 from db.models import Graph
 
@@ -7,16 +6,16 @@ def traverse_callers(
     start_fqn: str,
     graph: Graph,
     max_depth: int = 5,
-) -> List[dict]:
+) -> list[dict]:
 
-    visited: Set[str] = set()
+    visited: set[str] = set()
 
-    results: List[dict] = []
+    results: list[dict] = []
 
     def dfs(
         current_fqn: str,
         depth: int,
-        path: List[str],
+        path: list[str],
     ):
 
         if depth > max_depth:

@@ -1,6 +1,8 @@
 import ast
 import hashlib
 
+MIN_METHOD_PARTS = 2
+
 
 def generate_id(text: str) -> str:
     """Generate a 16-character hash ID from the given text."""
@@ -47,7 +49,7 @@ def extract_calls(node, class_fqn: str | None = None):
             # attribute chain
             if isinstance(name, list):
                 # self.method(...)
-                if class_fqn and name[0] == "self" and len(name) >= 2:
+                if class_fqn and name[0] == "self" and len(name) >= MIN_METHOD_PARTS:
                     method_name = name[1]
                     calls.append(f"{class_fqn}.{method_name}")
                     continue

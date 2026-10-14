@@ -1,6 +1,5 @@
 import json
 from pathlib import Path
-from typing import Set
 
 # from runtime.loader import load_runtime
 from download.scan_repo import get_python_files
@@ -85,8 +84,8 @@ runtime = result["runtime"]
 
 
 def compute_precision(
-    retrieved: Set[str],
-    expected: Set[str],
+    retrieved: set[str],
+    expected: set[str],
 ) -> float:
 
     if not retrieved:
@@ -98,8 +97,8 @@ def compute_precision(
 
 
 def compute_recall(
-    retrieved: Set[str],
-    expected: Set[str],
+    retrieved: set[str],
+    expected: set[str],
 ) -> float:
 
     if not expected:
@@ -156,7 +155,7 @@ def evaluate_retrieval():
 
     dataset_path = Path(DATASET_PATH)
 
-    with open(dataset_path, "r") as f:
+    with dataset_path.open() as f:
         dataset = json.load(f)
 
     all_precisions = []

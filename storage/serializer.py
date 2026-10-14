@@ -1,6 +1,6 @@
 # import json
 
-from db.models import CodeChunk, Graph, GraphEdge
+from db.models import CodeChunk, Graph
 
 
 def serialize_chunk(chunk: CodeChunk) -> dict:

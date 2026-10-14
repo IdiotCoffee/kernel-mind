@@ -1,4 +1,3 @@
-from typing import Dict, List
 
 from db.models import CodeChunk
 
@@ -8,8 +7,8 @@ from db.models import CodeChunk
 
 
 def build_symbol_map(
-    chunks: List[CodeChunk],
-) -> Dict[str, str]:
+    chunks: list[CodeChunk],
+) -> dict[str, str]:
     """
     Maps:
 
@@ -33,8 +32,8 @@ def build_symbol_map(
 
 def resolve_calls_for_chunk(
     chunk: CodeChunk,
-    symbol_map: Dict[str, str],
-) -> List[str]:
+    symbol_map: dict[str, str],
+) -> list[str]:
 
     resolved = []
 
@@ -76,7 +75,7 @@ def resolve_calls_for_chunk(
 
 
 def resolve_all_calls(
-    chunks: List[CodeChunk],
+    chunks: list[CodeChunk],
 ):
 
     symbol_map = build_symbol_map(chunks)

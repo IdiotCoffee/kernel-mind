@@ -132,10 +132,7 @@ class RepositoryRuntime:
 
         repo_path = ensure_repo_dirs(self.repo_id)
 
-        with open(
-            repo_path / "manifest.json",
-            "w",
-        ) as f:
+        with (repo_path / "manifest.json").open("w") as f:
             json.dump(
                 manifest,
                 f,

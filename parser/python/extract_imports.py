@@ -1,8 +1,7 @@
 import ast
-from typing import Dict
 
 
-def extract_imports(tree) -> Dict[str, str]:
+def extract_imports(tree) -> dict[str, str]:
     """
     Extracts import statements from the AST tree and returns a mapping of alias to full import path.
 
@@ -25,11 +24,10 @@ def extract_imports(tree) -> Dict[str, str]:
                 import_map[asname] = name
 
         # from urllib.parse import urlparse
-        elif isinstance(node, ast.ImportFrom):
-            if node.module:
-                for alias in node.names:
-                    name = alias.name
-                    asname = alias.asname or name
-                    import_map[asname] = f"{node.module}.{name}"
+        elif isinstance(node, ast.ImportFrom) and node.module:
+            for alias in node.names:
+                name = alias.name
+                asname = alias.asname or name
+                import_map[asname] = f"{node.module}.{name}"
 
     return import_map

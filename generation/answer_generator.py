@@ -1,6 +1,5 @@
 from generation.context_builder import build_context
 from generation.prompt_loader import format_prompt
-from routing.modes import QueryMode
 
 
 class AnswerGenerator:
@@ -39,12 +38,12 @@ class AnswerGenerator:
             seen.add(key)
 
             citations.append(
-                (
+
                     f"- "
                     f"[{chunk.file_path}]"
                     f"(source://{chunk.file_path}"
                     f"#L{chunk.start_line})"
-                )
+
             )
 
         if not citations:

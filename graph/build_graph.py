@@ -1,4 +1,3 @@
-from typing import List
 
 from db.models import (
     CodeChunk,
@@ -77,7 +76,7 @@ def classify_edge(call: str):
 
 
 def build_graph(
-    chunks: List[CodeChunk],
+    chunks: list[CodeChunk],
 ) -> Graph:
 
     # -------------------------------------------------

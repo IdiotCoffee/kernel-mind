@@ -67,16 +67,10 @@ class QueryClassifier:
         text: str,
         patterns,
     ) -> bool:
-
-        for pattern in patterns:
-            if re.search(
-                pattern,
-                text,
-                re.IGNORECASE,
-            ):
-                return True
-
-        return False
+        return any(
+            re.search(pattern, text, re.IGNORECASE)
+            for pattern in patterns
+        )
 
     # =====================================================
     # Classification

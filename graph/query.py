@@ -1,13 +1,12 @@
 from collections import deque
-from typing import Dict, List, Optional
 
 from db.models import GraphNode
 
 
 def get_callers(
     fqn: str,
-    graph: Dict[str, GraphNode],
-) -> List[str]:
+    graph: dict[str, GraphNode],
+) -> list[str]:
     """
     Return all nodes that call this node.
     """
@@ -22,8 +21,8 @@ def get_callers(
 
 def get_callees(
     fqn: str,
-    graph: Dict[str, GraphNode],
-) -> List[str]:
+    graph: dict[str, GraphNode],
+) -> list[str]:
     """
     Return all nodes called by this node.
     """
@@ -39,9 +38,9 @@ def get_callees(
 def find_path(
     source_fqn: str,
     target_fqn: str,
-    graph: Dict[str, GraphNode],
+    graph: dict[str, GraphNode],
     max_depth: int = 10,
-) -> Optional[List[str]]:
+) -> list[str] | None:
     """
     Find shortest path between two nodes
     using BFS.

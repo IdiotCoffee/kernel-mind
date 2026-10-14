@@ -22,7 +22,7 @@ def save_chunks(repo_id, chunks):
 
     chunks_path = repo_path / "chunks.jsonl"
 
-    with open(chunks_path, "w") as f:
+    with chunks_path.open("w") as f:
         for chunk in chunks:
             f.write(json.dumps(serialize_chunk(chunk)) + "\n")
 
@@ -35,7 +35,7 @@ def load_chunks(repo_id):
 
     chunks = []
 
-    with open(chunks_path) as f:
+    with chunks_path.open() as f:
         for line in f:
             chunks.append(deserialize_chunk(json.loads(line)))
 
@@ -53,7 +53,7 @@ def save_graph(repo_id, graph):
 
     graph_path = repo_path / "graph.json"
 
-    with open(graph_path, "w") as f:
+    with graph_path.open("w") as f:
         json.dump(
             serialize_graph(graph),
             f,
@@ -67,7 +67,7 @@ def load_graph(repo_id):
 
     graph_path = repo_path / "graph.json"
 
-    with open(graph_path) as f:
+    with graph_path.open() as f:
         data = json.load(f)
 
     return deserialize_graph(data)
@@ -91,10 +91,7 @@ def save_faiss_index(
         str(repo_path / "faiss.index"),
     )
 
-    with open(
-        repo_path / "chunk_ids.json",
-        "w",
-    ) as f:
+    with (repo_path / "chunk_ids.json").open("w") as f:
         json.dump(chunk_ids, f)
 
 
@@ -104,7 +101,7 @@ def load_faiss_index(repo_id):
 
     index = faiss.read_index(str(repo_path / "faiss.index"))
 
-    with open(repo_path / "chunk_ids.json") as f:
+    with (repo_path / "chunk_ids.json").open() as f:
         chunk_ids = json.load(f)
 
     return index, chunk_ids
@@ -119,10 +116,7 @@ def save_bm25(repo_id, bm25):
 
     repo_path = ensure_repo_dirs(repo_id)
 
-    with open(
-        repo_path / "bm25.pkl",
-        "wb",
-    ) as f:
+    with (repo_path / "bm25.pkl").open("wb") as f:
         pickle.dump(bm25, f)
 
 
@@ -130,8 +124,5 @@ def load_bm25(repo_id):
 
     repo_path = ensure_repo_dirs(repo_id)
 
-    with open(
-        repo_path / "bm25.pkl",
-        "rb",
-    ) as f:
+    with (repo_path / "bm25.pkl").open("rb") as f:
         return pickle.load(f)

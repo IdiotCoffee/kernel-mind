@@ -1,36 +1,32 @@
-# generation/providers/sarvam_provider.py
+"""
+Sarvam AI provider for kernel-mind.
+"""
 
-from typing import Iterator
+from collections.abc import Iterator
 
 from sarvamai import SarvamAI
 
 from generation.providers.base import LLMProvider
 
-SYSTEM_PROMPT = """
-You are a repository reasoning assistant.
-
-Answer ONLY using the provided repository context.
-
-Do not hallucinate APIs or workflows.
-"""
-
 
 class SarvamProvider(LLMProvider):
+    """Sarvam AI LLM provider."""
+
     def __init__(self, api_key: str, model: str = "sarvam-m"):
-
         self.client = SarvamAI(api_subscription_key=api_key)
-
         self.model = model
 
-    def generate(self, prompt: str, stream: bool = False):
-
+    def generate(self, prompt: str, stream: bool = False) -> str | Iterator[str]:
         messages = [
-            {"role": "system", "content": SYSTEM_PROMPT},
+            {"role": "system", "content": self._system_prompt()},
             {"role": "user", "content": prompt},
         ]
 
         response = self.client.chat.completions(  # type: ignore
-            messages=messages, model=self.model, stream=stream, reasoning_effort=None
+            messages=messages,
+            model=self.model,
+            stream=stream,
+            reasoning_effort=None,
         )
 
         if stream:
@@ -38,8 +34,16 @@ class SarvamProvider(LLMProvider):
 
         return response.choices[0].message.content
 
-    def _stream_response(self, response) -> Iterator[str]:
+    def _system_prompt(self) -> str:
+        return """
+You are a repository reasoning assistant.
 
+Answer ONLY using the provided repository context.
+
+Do not hallucinate APIs or workflows.
+"""
+
+    def _stream_response(self, response) -> Iterator[str]:
         for chunk in response:
             if not chunk.choices:
                 continue

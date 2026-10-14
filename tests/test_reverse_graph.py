@@ -31,7 +31,7 @@ def test_reverse_graph():
 
     graph = runtime.graph
 
-    print(f"Loaded graph nodes: {len(graph)}")
+    print(f"Loaded graph nodes: {len(graph.nodes)}")
 
     # -------------------------------------------------
     # Reverse traversal seed

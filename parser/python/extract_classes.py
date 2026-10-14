@@ -1,6 +1,5 @@
 import ast
 from pathlib import Path
-from typing import List
 
 from db.models import CodeChunk
 from utils.parser_utils import extract_calls, generate_id
@@ -13,9 +12,9 @@ def extract_classes(
     path: str,
     repo_path: str,
     imports: dict[str, str],
-) -> List[CodeChunk]:
+) -> list[CodeChunk]:
     """Extract class and method definitions from the AST tree."""
-    chunks: List[CodeChunk] = []
+    chunks: list[CodeChunk] = []
 
     for node in tree.body:
         if isinstance(node, ast.ClassDef):
@@ -47,7 +46,7 @@ def extract_classes(
 
             # METHODS
             for item in node.body:
-                if isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                if isinstance(item, ast.FunctionDef | ast.AsyncFunctionDef):
                     method_code = ast.get_source_segment(source, item)
                     if not method_code:
                         continue

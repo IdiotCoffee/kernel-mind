@@ -4,22 +4,34 @@ Retrieval module for kernel-mind.
 Provides hybrid retrieval, ranking, reranking, and graph expansion.
 """
 
+# Core modules (lightweight)
 from retrieval.bm25 import BM25Retriever
-from retrieval.embeddings import EmbeddingRetriever
-from retrieval.hybrid import HybridRetriever
-from retrieval.rerank import CrossEncoderReranker
 from retrieval.expand import expand_context
-from retrieval.rank import rank_expansion_results, score_node, compute_query_overlap
-from retrieval.pipeline import retrieve_context
+from retrieval.hybrid import HybridRetriever
+from retrieval.rank import compute_query_overlap, rank_expansion_results, score_node
 from retrieval.tokenizer import (
-    tokenize,
-    bm25_tokenize,
     LexicalTokenizer,
-    TreeSitterTokenizer,
     TokenizerConfig,
     TokenizerMode,
+    TreeSitterTokenizer,
+    bm25_tokenize,
     create_tokenizer,
+    tokenize,
 )
+
+# Heavy modules (lazy-loaded)
+_heavy_modules = {
+    "EmbeddingRetriever": "retrieval.embeddings",
+    "CrossEncoderReranker": "retrieval.rerank",
+    "retrieve_context": "retrieval.pipeline",
+}
+
+def __getattr__(name):
+    """Lazy-load heavy modules."""
+    if name in _heavy_modules:
+        module = __import__(_heavy_modules[name], fromlist=[name])
+        return getattr(module, name)
+    raise AttributeError(f"module 'retrieval' has no attribute '{name}'")
 
 __all__ = [
     "BM25Retriever",
@@ -39,3 +51,4 @@ __all__ = [
     "TokenizerMode",
     "create_tokenizer",
 ]
+

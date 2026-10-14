@@ -1,16 +1,12 @@
-import os
+from pathlib import Path
 
-# from pymongo import MongoClient
 from download.scan_repo import get_python_files
 from parser.python.parser import parse_python_file
 from retrieval.bm25 import BM25Retriever
 
 REPO_NAME = "full-stack-fastapi-template"
 
-REPO_PATH = os.path.join(
-    "repos",
-    REPO_NAME,
-)
+REPO_PATH = Path("repos") / REPO_NAME
 
 
 def load_chunks(repo_path):

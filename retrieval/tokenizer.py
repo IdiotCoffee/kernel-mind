@@ -11,7 +11,6 @@ Provides:
 """
 
 import re
-from typing import List, Set, Optional
 from dataclasses import dataclass
 from enum import Enum
 
@@ -35,32 +34,31 @@ class TokenizerConfig:
 
 
 # Default stopwords for code search
-CODE_STOPWORDS: Set[str] = {
+CODE_STOPWORDS: set[str] = {
     "the", "a", "an", "is", "are", "of", "to", "in", "on", "for",
-    "with", "by", "and", "or", "if", "else", "return", "true",
+    "with", "and", "or", "if", "else", "return", "true",
     "false", "none", "self", "cls", "def", "class", "import",
-    "from", "as", "try", "except", "finally", "with", "while",
-    "for", "in", "not", "is", "pass", "break", "continue",
+    "from", "as", "try", "except", "finally", "while",
+    "not", "pass", "break", "continue",
     "yield", "lambda", "async", "await", "raise", "assert",
     "del", "global", "nonlocal", "match", "case", "type",
     "init", "str", "int", "float", "bool", "list", "dict",
     "set", "tuple", "len", "range", "enumerate", "zip",
     "map", "filter", "sorted", "reversed", "sum", "min",
-    "max", "abs", "round", "print", "open", "close", "read",
-    "write", "append", "extend", "insert", "remove", "pop",
-    "clear", "copy", "get", "set", "add", "update", "delete",
-    "create", "read", "update", "delete", "get", "list", "find",
-    "filter", "search", "match", "group", "order", "limit",
-    "offset", "count", "sum", "avg", "max", "min", "first",
+    "max", "abs", "round", "print", "open", "close",
+    "append", "extend", "insert", "pop",
+    "clear", "copy", "function",
+    "group", "order", "limit",
+    "offset", "count", "avg", "first",
     "last", "all", "any", "exists", "contains", "startswith",
-    "endswith", "equals", "not", "and", "or", "null", "empty",
+    "endswith", "equals", "null", "empty",
 }
 
 
 class LexicalTokenizer:
     """
     Fast regex-based tokenizer for code.
-    
+
     Handles:
     - camelCase / PascalCase splitting
     - snake_case splitting
@@ -69,36 +67,36 @@ class LexicalTokenizer:
     - Symbol/punctuation separation
     - Stopword filtering
     """
-    
+
     # Regex patterns
     CAMEL_CASE_PATTERN = re.compile(r"([a-z0-9])([A-Z])")
     SEPARATORS_PATTERN = re.compile(r"[._/\\()=:,\[\]{}<>+\-]")
     WHITESPACE_PATTERN = re.compile(r"\s+")
-    
-    def __init__(self, config: Optional[TokenizerConfig] = None):
+
+    def __init__(self, config: TokenizerConfig | None = None):
         self.config = config or TokenizerConfig()
-    
-    def tokenize(self, text: str) -> List[str]:
+
+    def tokenize(self, text: str) -> list[str]:
         """Tokenize text into code-aware tokens."""
         if not text:
             return []
-        
+
         # 1. Split camelCase/PascalCase
         if self.config.split_camel_case:
             text = self.CAMEL_CASE_PATTERN.sub(r"\1 \2", text)
-        
+
         # 2. Replace separators with spaces
         text = self.SEPARATORS_PATTERN.sub(" ", text)
-        
+
         # 3. Normalize whitespace
         text = self.WHITESPACE_PATTERN.sub(" ", text)
-        
+
         # 4. Split and filter
         tokens = text.strip().split()
-        
+
         if self.config.lowercase:
             tokens = [t.lower() for t in tokens]
-        
+
         # 5. Filter stopwords and short tokens
         if self.config.remove_stopwords:
             tokens = [
@@ -107,10 +105,10 @@ class LexicalTokenizer:
             ]
         else:
             tokens = [t for t in tokens if len(t) >= self.config.min_token_length]
-        
+
         return tokens
-    
-    def tokenize_fqn(self, fqn: str) -> List[str]:
+
+    def tokenize_fqn(self, fqn: str) -> list[str]:
         """Tokenize a fully-qualified name preserving semantic boundaries."""
         # For FQNs, we want to keep module.path as separate tokens
         # but split the final symbol
@@ -128,27 +126,27 @@ class LexicalTokenizer:
 # ============================================================
 
 try:
-    from tree_sitter import Language, Parser
     import tree_sitter_python as tspython
-    
+    from tree_sitter import Language, Parser
+
     TREE_SITTER_AVAILABLE = True
-    
+
     PY_LANGUAGE = Language(tspython.language())
-    
+
     class TreeSitterTokenizer:
         """
         AST-aware tokenizer using tree-sitter.
-        
+
         Extracts:
         - Identifiers (variable names, function names, class names)
         - Keywords (control flow, definitions)
         - Literals (strings, numbers)
         - Operators
         - Comments (optional)
-        
+
         Provides semantic tokenization that understands code structure.
         """
-        
+
         # Node types to extract as tokens
         TOKEN_NODE_TYPES = {
             "identifier",
@@ -161,7 +159,7 @@ try:
             "float",
             "comment",
         }
-        
+
         # Node types to skip (structural)
         SKIP_NODE_TYPES = {
             "block", "suite", "module", "expression_statement",
@@ -169,25 +167,25 @@ try:
             "try_statement", "with_statement", "function_definition",
             "class_definition", "import_statement", "import_from_statement",
         }
-        
-        def __init__(self, config: Optional[TokenizerConfig] = None):
+
+        def __init__(self, config: TokenizerConfig | None = None):
             self.config = config or TokenizerConfig()
             self.parser = Parser()
             self.parser.language = PY_LANGUAGE
             self._lexical = LexicalTokenizer(config)
-        
-        def tokenize(self, text: str) -> List[str]:
+
+        def tokenize(self, text: str) -> list[str]:
             """Tokenize using tree-sitter AST, fallback to lexical."""
             if not text or not text.strip():
                 return []
-            
+
             try:
                 tree = self.parser.parse(text.encode("utf-8"))
                 tokens = self._extract_tokens(tree.root_node, text)
-                
+
                 if self.config.lowercase:
                     tokens = [t.lower() for t in tokens]
-                
+
                 if self.config.remove_stopwords:
                     tokens = [
                         t for t in tokens
@@ -195,16 +193,17 @@ try:
                     ]
                 else:
                     tokens = [t for t in tokens if len(t) >= self.config.min_token_length]
-                
-                return tokens
+
             except Exception:
                 # Fallback to lexical tokenizer
                 return self._lexical.tokenize(text)
-        
-        def _extract_tokens(self, node, source: str) -> List[str]:
+            else:
+                return tokens
+
+        def _extract_tokens(self, node, source: str) -> list[str]:
             """Recursively extract tokens from AST nodes."""
             tokens = []
-            
+
             if node.type in self.TOKEN_NODE_TYPES:
                 # Get the text for this node
                 node_text = source[node.start_byte:node.end_byte]
@@ -214,14 +213,14 @@ try:
                         tokens.extend(self._lexical.tokenize(node_text))
                     else:
                         tokens.append(node_text)
-            
+
             # Recurse into children
             for child in node.children:
                 tokens.extend(self._extract_tokens(child, source))
-            
+
             return tokens
-        
-        def tokenize_fqn(self, fqn: str) -> List[str]:
+
+        def tokenize_fqn(self, fqn: str) -> list[str]:
             """Tokenize FQN using lexical tokenizer (tree-sitter not needed for FQNs)."""
             return self._lexical.tokenize_fqn(fqn)
 
@@ -240,23 +239,32 @@ def create_tokenizer(
 ) -> LexicalTokenizer | TreeSitterTokenizer:
     """
     Factory function to create tokenizer instance.
-    
+
     Args:
         mode: TokenizerMode.LEXICAL or TokenizerMode.TREE_SITTER
         **kwargs: Additional config options (remove_stopwords, min_token_length, etc.)
-    
+
     Returns:
         Tokenizer instance
+
+    Raises:
+        ValueError: If mode is not a valid TokenizerMode
+        RuntimeError: If TREE_SITTER mode requested but not available
     """
+    if not isinstance(mode, TokenizerMode):
+        raise TypeError(
+            f"Invalid mode: {mode}. Must be a TokenizerMode enum value."
+        )
+
     config = TokenizerConfig(mode=mode, **kwargs)
-    
+
     if mode == TokenizerMode.TREE_SITTER:
         if not TREE_SITTER_AVAILABLE:
             raise RuntimeError(
                 "tree-sitter not available. Install: pip install tree-sitter tree-sitter-python"
             )
         return TreeSitterTokenizer(config)
-    
+
     return LexicalTokenizer(config)
 
 
@@ -277,19 +285,19 @@ _bm25_lexical = LexicalTokenizer(TokenizerConfig(
 ))
 
 
-def tokenize(text: str) -> List[str]:
+def tokenize(text: str) -> list[str]:
     """
     Backward-compatible tokenize function.
-    
+
     Matches: retrieval/tokenize.py tokenize()
     """
     return _default_lexical.tokenize(text)
 
 
-def bm25_tokenize(text: str) -> List[str]:
+def bm25_tokenize(text: str) -> list[str]:
     """
     Backward-compatible BM25 tokenize function.
-    
+
     Matches: retrieval/bm25.py tokenize()
     """
     return _bm25_lexical.tokenize(text)

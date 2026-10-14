@@ -7,13 +7,35 @@ from retrieval.finetuning import (
     PROPAGATION_WEIGHT,
     PROXIMITY_DEPTH_0_BOOST,
     PROXIMITY_DEPTH_1_BOOST,
-    QUERY_MATCH_WEIGHT,
     TYPE_WEIGHTS,
 )
 from retrieval.operations import (
     compute_operation_match_score,
 )
 from retrieval.tokenizer import tokenize
+
+# =========================================================
+# Query Overlap
+# =========================================================
+
+
+def compute_query_overlap(
+    query: str,
+    fqn: str,
+) -> float:
+    """
+    Computes lexical overlap between:
+    - user query
+    - fully-qualified symbol name
+    """
+
+    query_tokens = set(tokenize(query))
+
+    symbol_tokens = set(tokenize(fqn))
+
+    overlap = query_tokens.intersection(symbol_tokens)
+
+    return len(overlap) * 0.8
 
 # =========================================================
 # Base Graph Node Scoring

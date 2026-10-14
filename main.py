@@ -1,5 +1,6 @@
-import os
 import shutil
+from pathlib import Path
+
 import torch
 
 from chat.chat_session import (
@@ -15,7 +16,6 @@ from indexing.build_repository import (
     build_repository,
 )
 from utils.tui_helpers import extract_repo_name, load_chunks
-
 
 # =====================================================
 # Config
@@ -58,18 +58,13 @@ def main():
 
     repo_name = extract_repo_name(repo_url)
 
-    repo_storage_path = os.path.join(
-        ".kernelmind",
-        "repos",
-        repo_name,
-    )
+    repo_storage_path = Path(".kernelmind") / "repos" / repo_name
 
     # -------------------------------------------------
     # Rebuild cleanup
     # -------------------------------------------------
 
-    if REBUILD:
-        if os.path.exists(repo_storage_path):
+    if REBUILD and repo_storage_path.exists():
             print("\nRemoving old repository artifacts...")
 
             shutil.rmtree(repo_storage_path)

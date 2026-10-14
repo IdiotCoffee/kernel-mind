@@ -1,4 +1,4 @@
-import os
+from pathlib import Path
 
 from download.scan_repo import get_python_files
 from parser.python.parser import parse_python_file
@@ -6,10 +6,7 @@ from retrieval.embeddings import EmbeddingRetriever
 
 REPO_NAME = "full-stack-fastapi-template"
 
-REPO_PATH = os.path.join(
-    "repos",
-    REPO_NAME,
-)
+REPO_PATH = Path("repos") / REPO_NAME
 
 
 def load_chunks(repo_path):

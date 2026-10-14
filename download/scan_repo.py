@@ -1,4 +1,5 @@
 import os
+from pathlib import Path
 
 from utils.ignore_list import IGNORE_DIRS
 
@@ -10,7 +11,7 @@ def get_python_files(repo_path: str):
 
         for file in files:
             if file.endswith(".py"):
-                yield os.path.join(root, file)
+                yield str(Path(root) / file)
 
 
 def get_module_name(repo_path: str, file_path: str) -> str:
@@ -24,7 +25,7 @@ def get_module_name(repo_path: str, file_path: str) -> str:
     rel_path = rel_path.replace("__init__", "")
 
     # convert to dotted module
-    parts = rel_path.split(os.sep)
+    parts = Path(rel_path).parts
     parts = [p for p in parts if p]
 
     return ".".join(parts)

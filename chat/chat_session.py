@@ -1,9 +1,7 @@
-import os
 
 from dotenv import load_dotenv
 
-from generation.providers.factory import ProviderFactory, ProviderType
-from retrieval.pipeline import retrieve_context
+from generation.providers.factory import ProviderFactory
 from routing.classifier import QueryClassifier
 from routing.executor import QueryExecutor
 
