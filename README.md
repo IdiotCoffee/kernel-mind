@@ -1,180 +1,166 @@
 # Kernel Mind
 
-Repository reasoning assistant with graph-aware retrieval.
+*Graph-aware repository intelligence engine for grounded code retrieval, workflow reconstruction, and repository reasoning.*
 
-## Architecture
+I built Kernel Mind to answer questions about a codebase, not by dumping the whole repo into a prompt, but by retrieving the right symbols, walking the call graph, and generating an answer you can actually trust.
 
-```
-┌─────────────────────────────────────────────────────────────┐
-│                     Frontend (Svelte 5)                     │
-│  ┌─────────────────┐  ┌─────────────────┐                   │
-│  │  Repo Input     │  │  Progress Log   │                   │
-│  │  LLM Selector   │  │  Terminal Style │                   │
-│  └────────┬────────┘  └────────┬────────┘                   │
-│           │                    │                             │
-│           ▼                    ▼                             │
-│  ┌─────────────────────────────────────────────┐            │
-│  │           Chat Sidebar (Right)              │            │
-│  │  ┌───────────────────────────────────────┐  │            │
-│  │  │         Trace Graph (Top-Left)        │  │            │
-│  │  │    Cytoscape.js DAG Visualization     │  │            │
-│  │  └───────────────────────────────────────┘  │            │
-│  └─────────────────────────────────────────────┘            │
-└─────────────────────────────────────────────────────────────┘
-                              │
-                              ▼
-┌─────────────────────────────────────────────────────────────┐
-│                     Backend (FastAPI)                       │
-│  WebSocket for progress streaming + REST for queries        │
-└─────────────────────────────────────────────────────────────┘
-                              │
-                              ▼
-┌─────────────────────────────────────────────────────────────┐
-│                     Python Core                             │
-│  ┌──────────┐ ┌──────────┐ ┌──────────┐ ┌──────────────┐   │
-│  │ Parser   │ │  Graph   │ │ Retrieval│ │  Generation  │   │
-│  │ (AST)    │ │ (NetworkX)│ │ (Hybrid) │ │ (LLM)        │   │
-│  └──────────┘ └──────────┘ └──────────┘ └──────────────┘   │
-└─────────────────────────────────────────────────────────────┘
+```mermaid
+flowchart LR
+  A[Clone / paste repo URL] --> B[Parse Python AST]
+  B --> C[Build call graph]
+  C --> D[Index: BM25 + embeddings]
+  D --> E[Ask a question]
+  E --> F[Hybrid retrieve]
+  F --> G[Graph expand + rank]
+  G --> H[Rerank]
+  H --> I[Generate answer]
+  I --> J[Trace + sources in the UI]
 ```
 
-## Quick Start
+## Inspiration
 
-### Prerequisites
+I wanted to learn how coding IDEs like VSCode, Cursor, etc integrate AI to answer questions, make changes in the code and navigate a large code-base. I knew that giving an entire code-base to the LLM would likely break it's context window. I also wanted to gain a deeper understanding of the semantic search, the retrieval pipelines and cross-encoding which went into making agentic coding IDEs.
 
-- Docker (for the recommended path), or Python 3.11+ / Node.js 20+ / uv for local dev
-- [Ollama](https://ollama.com) on your machine with at least one model (`ollama pull llama3.1`), **or** an OpenAI/Sarvam API key entered in the UI
+I had also learnt the importance of traceability after spending time at my profession. I wanted the end result to tell the user exactly how it got to the answer that it did.
+## How it works
 
-### Run with Docker (Recommended)
+1. **Index** — I clone the repo, parse Python files, build a NetworkX call graph, and store BM25 + FAISS indexes under `.kernelmind/`.
+2. **Retrieve** — hybrid search finds seed chunks; graph expansion pulls in callers/callees; a cross-encoder reranks.
+3. **Answer** — the LLM only sees the structured context I built; the UI shows the answer, sources, and a trace graph.
 
-No `.env` required for Ollama.
+## Screenshots
+
+![welome page](docs/images/welcome-page.png)
+![working](docs/images/working.png)
+
+## How to get it working:
+
+The most reliable way to show this is:
 
 ```bash
-# On the host (once)
-ollama serve          # if not already running
-ollama pull llama3.1  # or any model you prefer
-
-# Linux: allow Docker to reach Ollama on the host
-# OLLAMA_HOST=0.0.0.0 ollama serve
-
+git clone https://github.com/IdiotCoffee/kernel-mind
+cd kernel-mind
+OLLAMA_HOST=0.0.0.0 ollama serve   # separate terminal; pull a model first
 docker compose up --build
 ```
 
-Starts API + UI only. LLM calls go to **your host Ollama** (models you already installed).
+Then open http://localhost:5173.
+
+*To check out how it works, please navigate to the video demo I have attached.*
+
+## Run it
+
+### Docker (recommended)
+
+You need Docker and [Ollama](https://ollama.com) on the host (or an OpenAI / Sarvam key entered in the UI).
+
+```bash
+# Terminal 1 — Linux: bind so containers can reach Ollama
+OLLAMA_HOST=0.0.0.0 ollama serve
+ollama pull qwen3:8b   # or any model you like
+
+# Terminal 2
+docker compose up --build
+```
 
 - UI: http://localhost:5173  
 - API: http://localhost:8000  
 
-First build is slow (embeddings stack). Re-runs are much faster.
+>No `.env` is required for Ollama. Cloud keys stay in the browser session and are not written to disk. First build is slow because of the embedding stack; later runs are much faster.
 
-Cloud keys (OpenAI/Sarvam): enter them in the UI — they stay in the browser session and are not written to disk.
+On Linux, Compose uses host networking so the API can talk to local Ollama.
 
-### Run Locally
+### Without Docker
 
 ```bash
-# Terminal 1: API
+uv sync
+cd apps/ui && npm install && cd ../..
+
+# Terminal 1
 uv run uvicorn api.main:app --reload --host 0.0.0.0 --port 8000
 
-# Terminal 2: UI
+# Terminal 2
 cd apps/ui && npm run dev
 
-# Terminal 3: Ollama
+# Terminal 3
 ollama serve
 ```
 
-## Configuration
-
-`.env` is optional. See `.env.example` for overrides (`OLLAMA_BASE_URL`, embedding models, etc.). API keys are meant to be entered in the UI, not stored in `.env`.
-
-## Usage
-
-### Web UI
-
-1. Open http://localhost:5173
-2. Enter repository URL (or leave empty for default)
-3. Select LLM provider
-4. Enter API key if using cloud provider
-5. Click "Start Indexing"
-6. Watch progress log
-7. Chat with the repository
-
-### CLI Chat (Testing)
+### Scripts I use for debugging and eval
 
 ```bash
+# Smoke-test chat against an already-indexed repo
 uv run python scripts/chat_cli.py full-stack-fastapi-template
+
+# Full RAGAS run (needs: uv sync --extra eval, and OPENAI_API_KEY for gpt-4o-mini judge)
+
+EXPORT OPENAI_API_KEY = "sk-..."
+
+uv run python scripts/run_ragas_eval.py \
+  --repo-id full-stack-fastapi-template \
+  --repo-path repos/full-stack-fastapi-template \
+  --evaluator gpt4o_mini \
+  --answer-provider openai \
+  --answer-model gpt-4o-mini
 ```
 
-## Project Structure
+## Results
+
+I evaluated on a labelled auth/workflow set for [full-stack-fastapi-template](https://github.com/fastapi/full-stack-fastapi-template) (28 questions).
+
+### Retrieval (my chunk-level labels)
+
+I hand-labelled the expected symbol FQNs for each question, then scored what my pipeline actually returned.
+
+| Metric            | Score |
+| ----------------- | ----: |
+| Average precision | 0.339 |
+| Average recall    | 0.571 |
+
+>*Precision stays lower than recall because top‑3 almost always includes related siblings (e.g. other route handlers in the same file) that aren’t in the label set. That’s expected with a fixed‑k eval; recall is the cleaner number here.*
+
+
+```bash
+uv run python -m kernel_mind.evaluation.benchmarks.retrieval_eval
+```
+
+### Answer quality (RAGAS, judge: gpt-4o-mini)
+
+| Metric | Score |
+|--------|------:|
+| Faithfulness | 0.73 |
+| Context precision (no reference) | 0.77 |
+| Context recall | 0.50 |
+
+A few judge calls hit token limits and were skipped; the aggregates above are over the completed jobs.
+
+## What precision and recall mean here
+
+When I talk about **retrieval** precision and recall, I mean chunk-level overlap with my labeled set:
+
+- **Precision** — of the documents I retrieved, how many were actually correct?
+- **Recall** — of all the correct documents for that question, how many did I retrieve?
+
+High precision with low recall means I returned a tight but incomplete set. High recall with low precision means I found the right pieces but also dragged in noise.
+
+RAGAS **context precision / context recall** are related but judged by an LLM against the answer and reference text, not against my FQN labels — so the numbers are not identical to the table above.
+
+## RAGAS in brief
+
+[RAGAS](https://docs.ragas.io/) is an evaluation toolkit for RAG systems. For each question it looks at the retrieved context and the generated answer, then uses a judge model to score things like:
+
+- **Faithfulness** — do the claims in the answer follow from the retrieved context (hallucination check)?
+- **Context precision** — were the retrieved chunks useful for producing that answer?
+- **Context recall** — does the retrieved context cover what the reference answer needs?
+
+## Layout
 
 ```
 kernel-mind/
-├── apps/
-│   ├── api/                # FastAPI backend
-│   │   ├── main.py         # REST + WebSocket endpoints
-│   │   └── services/       # Indexer, Retriever, Generator
-│   └── ui/                 # Svelte 5 frontend
-│       ├── src/
-│       │   ├── App.svelte
-│       │   ├── lib/
-│       │   │   ├── components/
-│       │   │   ├── stores/
-│       │   │   └── api.js
-│       │   └── main.js
-│       ├── Dockerfile
-│       └── package.json
-├── src/kernel_mind/        # Core library (parser, graph, retrieval, generation, …)
-├── scripts/                # Dev CLIs (chat_cli, main)
+├── apps/api/           FastAPI
+├── apps/ui/            Svelte UI
+├── src/kernel_mind/    parsing, graph, retrieval, generation, eval
+├── scripts/            chat_cli, RAGAS runner
 ├── docker-compose.yml
-├── Dockerfile.api
-└── pyproject.toml
+└── docs/images/        screenshots for this README
 ```
-
-## Development
-
-### Linting & Formatting
-
-```bash
-uv run ruff check .
-uv run ruff format .
-```
-
-### Tests
-
-```bash
-uv run pytest tests/ -v
-```
-
-### Type Checking
-
-```bash
-uv run mypy .
-```
-
-## Architecture Details
-
-### Retrieval Pipeline
-
-1. **Hybrid Retrieval**: BM25 + Embeddings (Sentence Transformers) with RRF
-2. **Graph Expansion**: Query-aware propagation with depth decay
-3. **Graph Ranking**: Propagation score + proximity + connectivity + query overlap + operation match
-4. **Cross-Encoder Reranking**: ms-marco-MiniLM-L-6-v2
-
-### Graph
-
-- NetworkX DiGraph with weighted edges
-- Edge types: call, framework, semantic
-- Serialization for persistence
-
-### LLM Providers
-
-- **Ollama**: Local models (llama3.1, codellama, mistral)
-- **OpenAI**: gpt-4o, gpt-4o-mini, gpt-3.5-turbo
-- **Sarvam**: sarvam-105b
-
-### Prompt Templates
-
-YAML-based templates in `src/kernel_mind/generation/prompts/` with LangChain's ChatPromptTemplate.
-
-## License
-
-MIT

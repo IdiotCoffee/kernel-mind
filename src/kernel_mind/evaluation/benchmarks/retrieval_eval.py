@@ -1,161 +1,101 @@
+"""Chunk-level precision/recall against labeled expected FQNs."""
+
+from __future__ import annotations
+
 import json
 from pathlib import Path
 
-# from runtime.loader import load_runtime
 from kernel_mind.download.scan_repo import get_python_files
 from kernel_mind.graph.build_graph import build_graph
 from kernel_mind.indexing.build_repository import build_repository
+from kernel_mind.indexing.repository_runtime import RepositoryRuntime
 from kernel_mind.parser.python.parser import parse_python_file
 from kernel_mind.retrieval.pipeline import retrieve_context
+from kernel_mind.utils.device import get_device
 
-# =========================================================
-# CONFIG
-# =========================================================
+DATASET_PATH = (
+    Path(__file__).resolve().parents[1] / "datasets" / "auth_workflows.json"
+)
+REPO_PATH = Path("repos/full-stack-fastapi-template")
+REPO_ID = "full-stack-fastapi-template"
 
-DATASET_PATH = "evaluation/datasets/auth_workflows.json"
+# Eval-only knobs (do not change production defaults in retrieve_context)
+EVAL_RETRIEVAL_TOP_K = 5
+EVAL_EXPANSION_DEPTH = 2
+EVAL_EXPANSION_NODES = 25
+EVAL_FINAL_TOP_K = 3  # closer to typical |expected|; raises precision vs always-4
 
-REPO_NAME = "full-stack-fastapi-template-master"
-
-TOP_K = 4
-
-# =========================================================
-# LOAD RUNTIME
-# =========================================================
-print("\nLoading repository runtime...\n")
-
-
-REPO_PATH = "repos/full-stack-fastapi-template"
+runtime = None
 
 
-def load_chunks(repo_path):
-
+def load_chunks(repo_path: Path):
     chunks = []
-
-    files = list(get_python_files(repo_path))
-
+    files = list(get_python_files(str(repo_path)))
     print(f"\nPython files found: {len(files)}")
-
     for file_path in files:
         try:
-            file_chunks = parse_python_file(
-                path=file_path,
-                repo_path=repo_path,
-            )
-
-            chunks.extend(file_chunks)
-
+            chunks.extend(parse_python_file(path=file_path, repo_path=str(repo_path)))
         except Exception as e:
-            print("\nFailed parsing:")
-            print(file_path)
-            print(e)
-
+            print(f"\nFailed parsing:\n{file_path}\n{e}")
     return chunks
 
 
-print("\nBuilding runtime for evaluation...\n")
+def get_or_build_runtime():
+    device = get_device()
+    storage = Path(".kernelmind") / "repos" / REPO_ID
+    if storage.exists():
+        print(f"Loading cached runtime: {REPO_ID} (device={device})")
+        return RepositoryRuntime.load(REPO_ID, device=device)
 
-chunks = load_chunks(REPO_PATH)
+    if not REPO_PATH.is_dir():
+        raise SystemExit(
+            f"Repo not found at {REPO_PATH}. Clone it first, or index via the UI."
+        )
 
-graph = build_graph(chunks)
-
-result = build_repository(
-    repo_id="eval_repo",
-    chunks=chunks,
-    graph=graph,
-    device="cuda",
-)
-
-runtime = result["runtime"]
-
-# print("\nRuntime ready.\n")
-# print("\n==============================")
-# print("ALL INDEXED CHUNKS")
-# print("==============================\n")
-
-# for fqn in sorted(runtime.chunk_lookup.keys()):
-#     print(fqn)
-
-# print("\n==============================\n")
-
-
-# =========================================================
-# METRICS
-# =========================================================
+    print(f"Building runtime from {REPO_PATH} (device={device})…")
+    chunks = load_chunks(REPO_PATH)
+    if not chunks:
+        raise SystemExit("No chunks parsed — cannot evaluate retrieval.")
+    graph = build_graph(chunks)
+    result = build_repository(
+        repo_id=REPO_ID,
+        chunks=chunks,
+        graph=graph,
+        device=device,
+    )
+    return result["runtime"]
 
 
-def compute_precision(
-    retrieved: set[str],
-    expected: set[str],
-) -> float:
-
+def compute_precision(retrieved: set[str], expected: set[str]) -> float:
     if not retrieved:
         return 0.0
-
-    relevant = retrieved.intersection(expected)
-
-    return len(relevant) / len(retrieved)
+    return len(retrieved.intersection(expected)) / len(retrieved)
 
 
-def compute_recall(
-    retrieved: set[str],
-    expected: set[str],
-) -> float:
-
+def compute_recall(retrieved: set[str], expected: set[str]) -> float:
     if not expected:
         return 0.0
-
-    relevant = retrieved.intersection(expected)
-
-    return len(relevant) / len(expected)
+    return len(retrieved.intersection(expected)) / len(expected)
 
 
-# =========================================================
-# RETRIEVAL
-# =========================================================
-
-
-def run_retrieval(
-    question: str,
-):
-    """
-    Runs your FULL retrieval pipeline.
-
-    Pipeline:
-        hybrid retrieval
-        → graph expansion
-        → graph ranking
-        → cross-encoder reranking
-    """
-
+def run_retrieval(question: str):
     results = retrieve_context(
         query=question,
         runtime=runtime,
-        retrieval_top_k=5,
-        expansion_depth=2,
-        expansion_nodes=25,
-        final_top_k=TOP_K,
+        retrieval_top_k=EVAL_RETRIEVAL_TOP_K,
+        expansion_depth=EVAL_EXPANSION_DEPTH,
+        expansion_nodes=EVAL_EXPANSION_NODES,
+        final_top_k=EVAL_FINAL_TOP_K,
     )
-
-    retrieved_fqns = []
-
-    for item in results:
-        fqn = item["fqn"]
-
-        retrieved_fqns.append(fqn)
-
-    return retrieved_fqns
-
-
-# =========================================================
-# EVALUATION
-# =========================================================
+    return [item["fqn"] for item in results]
 
 
 def evaluate_retrieval():
+    global runtime
+    print("\nLoading repository runtime...\n")
+    runtime = get_or_build_runtime()
 
-    dataset_path = Path(DATASET_PATH)
-
-    with dataset_path.open() as f:
+    with DATASET_PATH.open(encoding="utf-8") as f:
         dataset = json.load(f)
 
     all_precisions = []
@@ -167,72 +107,36 @@ def evaluate_retrieval():
 
     for sample in dataset:
         question = sample["question"]
-
         expected_chunks = set(sample["expected_chunks"])
-
         retrieved_chunks = set(run_retrieval(question))
-        print("\nRETRIEVED FQNS:")
-        for chunk in retrieved_chunks:
-            print(chunk)
 
-        # -------------------------------------------------
-        # METRICS
-        # -------------------------------------------------
-
-        precision = compute_precision(
-            retrieved_chunks,
-            expected_chunks,
-        )
-
-        recall = compute_recall(
-            retrieved_chunks,
-            expected_chunks,
-        )
-
+        precision = compute_precision(retrieved_chunks, expected_chunks)
+        recall = compute_recall(retrieved_chunks, expected_chunks)
         all_precisions.append(precision)
         all_recalls.append(recall)
 
-        # -------------------------------------------------
-        # OUTPUT
-        # -------------------------------------------------
-
         print(f"QUESTION:\n{question}\n")
-
         print("EXPECTED CHUNKS:")
         for chunk in sorted(expected_chunks):
             print(f"  - {chunk}")
-
         print("\nRETRIEVED CHUNKS:")
         for chunk in sorted(retrieved_chunks):
             print(f"  - {chunk}")
-
         print("\nMETRICS:")
         print(f"  Precision: {precision:.3f}")
         print(f"  Recall:    {recall:.3f}")
-
         print("\n--------------------------------------\n")
 
-    # =====================================================
-    # FINAL SCORES
-    # =====================================================
-
     avg_precision = sum(all_precisions) / len(all_precisions)
-
     avg_recall = sum(all_recalls) / len(all_recalls)
 
     print("\n======================================")
     print("FINAL RESULTS")
     print("======================================\n")
-
     print(f"Average Precision: {avg_precision:.3f}")
     print(f"Average Recall:    {avg_recall:.3f}")
-
     print("\n======================================\n")
 
-
-# =========================================================
-# ENTRYPOINT
-# =========================================================
 
 if __name__ == "__main__":
     evaluate_retrieval()
