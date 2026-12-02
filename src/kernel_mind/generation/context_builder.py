@@ -70,51 +70,42 @@ def _build_evaluation_section(chunk, item):
     return section
 
 
-def _class_outline(code: str) -> str:
+def _elide_methods(class_chunk, method_chunks) -> str:
     """
-    Signature-level view of a class: header, class attributes, decorators
-    and method signatures, without method bodies.
-    """
-    lines = code.splitlines()
-    if not lines:
-        return code
+    Class source with the bodies of ``method_chunks`` replaced by a pointer.
 
-    outline = []
+    Only methods already shown as their own sections are elided; every other
+    method keeps its full body, so a key method that ranking missed (e.g. a
+    class's main loop) is still visible through its class.
+    """
+    lines = class_chunk.code.splitlines()
+    replace: dict[int, tuple[int, str]] = {}
+
+    for method in method_chunks:
+        first = method.start_line - class_chunk.start_line
+        last = method.end_line - class_chunk.start_line
+        if first < 0 or last >= len(lines) or first > last:
+            continue
+        # Keep the full signature (it may span lines), elide the body.
+        signature_end = first
+        while signature_end < last and not lines[signature_end].rstrip().endswith(":"):
+            signature_end += 1
+        indent = len(lines[first]) - len(lines[first].lstrip()) + 4
+        placeholder = " " * indent + f"...  # body shown separately as {method.fqn}"
+        replace[signature_end + 1] = (last, placeholder)
+
+    output = []
     index = 0
-    # Class header (may span lines for long base lists).
     while index < len(lines):
-        outline.append(lines[index])
-        if lines[index].rstrip().endswith(":"):
-            index += 1
-            break
+        if index in replace:
+            last, placeholder = replace[index]
+            output.append(placeholder)
+            index = last + 1
+            continue
+        output.append(lines[index])
         index += 1
 
-    body = [line for line in lines[index:] if line.strip()]
-    if not body:
-        return "\n".join(outline)
-    indent = len(body[0]) - len(body[0].lstrip())
-
-    in_signature = False
-    for line in lines[index:]:
-        stripped = line.strip()
-        if not stripped:
-            continue
-        line_indent = len(line) - len(line.lstrip())
-        if in_signature:
-            outline.append(line)
-            in_signature = not stripped.endswith(":")
-            continue
-        if line_indent != indent:
-            continue
-        if stripped.startswith(("def ", "async def ")):
-            outline.append(line)
-            in_signature = not stripped.endswith(":")
-        elif stripped.startswith("@") or (
-            "=" in stripped and not stripped.startswith(("#", "return", "if ", "for "))
-        ):
-            outline.append(line)
-
-    return "\n".join(outline)
+    return "\n".join(output)
 
 
 def _constants_section(chunk):
@@ -177,22 +168,17 @@ def _build_interactive_section(chunk, item):
     section.extend(_provenance(item))
     section.extend(_constants_section(chunk))
 
-    if item.get("outline_only"):
-        # The class's methods are already in context as their own sections;
-        # repeating their bodies here would only spend budget.
-        shown = ", ".join(item["outline_only"])
-        section.append(
-            f"CODE (outline; full bodies shown separately for: {shown}):\n"
-            + _class_outline(chunk.code)
-        )
-        return section
+    code_source = chunk.code
+    if item.get("elide_methods"):
+        # Methods already in context as their own sections are not repeated.
+        code_source = _elide_methods(chunk, item["elide_methods"])
 
     # Supplementary symbols get a smaller code window so they cannot crowd
     # out ranked evidence from the context budget.
     code_limit = 2500 if item.get("completion") else 8500
-    code = chunk.code[:code_limit]
-    if len(chunk.code) > code_limit:
-        code += f"\n...[truncated; {len(chunk.code) - code_limit} characters omitted]"
+    code = code_source[:code_limit]
+    if len(code_source) > code_limit:
+        code += f"\n...[truncated; {len(code_source) - code_limit} characters omitted]"
     section.append(f"CODE:\n{code}")
 
     return section
@@ -262,13 +248,13 @@ def build_context_with_sources(
     budget_order += [item for item in results if not item.get("requested")]
     rank_position = {id(item): index for index, item in enumerate(results)}
 
-    # Classes whose methods are also in context are rendered as outlines.
-    methods_by_class: dict[str, list[str]] = {}
+    # Classes whose methods are also in context have those bodies elided.
+    methods_by_class: dict[str, list] = {}
     for item in results:
         member = runtime.chunk_lookup.get(item["fqn"])
         parent = getattr(member, "parent_fqn", None) if member else None
         if parent:
-            methods_by_class.setdefault(parent, []).append(member.name)
+            methods_by_class.setdefault(parent, []).append(member)
 
     sections = []
     total_chars = 0
@@ -288,7 +274,7 @@ def build_context_with_sources(
             context_item["graph_calls"] = graph.get_calls(chunk.fqn)
             context_item["graph_called_by"] = graph.get_called_by(chunk.fqn)
         if chunk.type == "class" and methods_by_class.get(chunk.fqn):
-            context_item["outline_only"] = methods_by_class[chunk.fqn]
+            context_item["elide_methods"] = methods_by_class[chunk.fqn]
 
         if evaluation_mode:
             section = _build_evaluation_section(chunk, item)

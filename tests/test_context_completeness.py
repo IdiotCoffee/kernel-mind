@@ -3,7 +3,6 @@
 from types import SimpleNamespace
 
 from kernel_mind.generation.context_builder import (
-    _class_outline,
     build_context_with_sources,
 )
 from kernel_mind.utils.tui_helpers import load_chunks
@@ -45,36 +44,45 @@ CLASS_CODE = '''class Reranker(Base):
 '''
 
 
-def test_class_outline_keeps_signatures_and_drops_bodies():
-    outline = _class_outline(CLASS_CODE)
-
-    assert "class Reranker(Base):" in outline
-    assert "LIMIT = 900" in outline
-    assert "def build_pair(query, chunk):" in outline
-    assert "@staticmethod" in outline
-    assert "def rerank(self, query, candidates):" in outline
-    assert "self.model.predict" not in outline
-    assert "return [query, text]" not in outline
-
-
-def test_class_is_outlined_only_when_its_methods_are_in_context():
+def _class_and_methods():
     cls = _chunk("pkg.mod.Reranker", CLASS_CODE, chunk_type="class")
-    method = _chunk(
+    cls.start_line = 10
+    rerank = _chunk(
         "pkg.mod.Reranker.rerank",
-        "def rerank(self, query, candidates):\n    return sorted(scores)",
+        "def rerank(self, query, candidates):\n"
+        "        scores = self.model.predict(candidates)\n"
+        "        return sorted(scores)",
         chunk_type="method",
         parent="pkg.mod.Reranker",
     )
-    runtime = SimpleNamespace(chunk_lookup={cls.fqn: cls, method.fqn: method})
+    rerank.start_line, rerank.end_line = 22, 24
+    return cls, rerank
 
-    with_method, _ = build_context_with_sources(
-        [{"fqn": cls.fqn, "score": 1.0}, {"fqn": method.fqn, "score": 0.5}], runtime
+
+def test_only_methods_shown_separately_are_elided_from_their_class():
+    cls, rerank = _class_and_methods()
+    runtime = SimpleNamespace(chunk_lookup={cls.fqn: cls, rerank.fqn: rerank})
+
+    context, _ = build_context_with_sources(
+        [{"fqn": cls.fqn, "score": 1.0}, {"fqn": rerank.fqn, "score": 0.5}], runtime
     )
-    class_alone, _ = build_context_with_sources([{"fqn": cls.fqn, "score": 1.0}], runtime)
+    class_section = context.split("SYMBOL:\npkg.mod.Reranker.rerank")[0]
 
-    assert "outline; full bodies shown separately for: rerank" in with_method
-    assert "self.model.predict" not in with_method
-    assert "self.model.predict" in class_alone
+    assert "def rerank(self, query, candidates):" in class_section
+    assert "body shown separately as pkg.mod.Reranker.rerank" in class_section
+    assert "self.model.predict" not in class_section
+    # Methods not shown elsewhere keep their bodies.
+    assert "return [query, text]" in class_section
+    assert "self.cache = {}" in class_section
+
+
+def test_class_alone_keeps_full_code():
+    cls, rerank = _class_and_methods()
+    runtime = SimpleNamespace(chunk_lookup={cls.fqn: cls, rerank.fqn: rerank})
+
+    context, _ = build_context_with_sources([{"fqn": cls.fqn, "score": 1.0}], runtime)
+
+    assert "self.model.predict" in context
 
 
 def test_included_lists_only_sections_that_fit_the_budget():
