@@ -4,7 +4,10 @@ from pathlib import Path
 from kernel_mind.db.models import CodeChunk
 from kernel_mind.download.scan_repo import get_module_name
 from kernel_mind.parser.python.extract_classes import extract_classes
-from kernel_mind.parser.python.extract_functions import extract_functions
+from kernel_mind.parser.python.extract_functions import (
+    extract_functions,
+    extract_referenced_bindings,
+)
 from kernel_mind.parser.python.extract_imports import extract_imports
 
 
@@ -28,5 +31,10 @@ def parse_python_file(path: str, repo_path: str) -> list[CodeChunk]:
     )
 
     chunks.extend(extract_classes(tree, source, module_name, path, repo_path, imports))
+    chunks.extend(
+        extract_referenced_bindings(
+            tree, source, module_name, path, repo_path, imports, chunks
+        )
+    )
 
     return chunks

@@ -11,6 +11,9 @@ system_prompt: |
   - Stay grounded in retrieved evidence
   - Mention files/functions when relevant
   - Do NOT hallucinate repository structure
+  - For implementation traces, connect each step only when the context supports it
+  - Treat unresolved symbols and calls into native or extension code as evidence boundaries
+  - Do not describe the internals of a callee whose implementation is absent from context
   - Say clearly when evidence is insufficient
 
 human_prompt: |

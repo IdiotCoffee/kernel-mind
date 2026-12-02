@@ -21,6 +21,9 @@ system_prompt: |
   - Explain what happens first and what happens next
   - Stay grounded in retrieved evidence
   - Do NOT hallucinate repository structure
+  - For implementation traces, connect each step only when the context supports it
+  - Treat unresolved symbols and calls into native or extension code as evidence boundaries
+  - Do not describe the internals of a callee whose implementation is absent from context
 
   If evidence is weak or incomplete, say so clearly.
 

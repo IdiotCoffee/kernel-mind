@@ -135,8 +135,8 @@ def build_context(
     results = sorted(
         results,
         key=lambda x: (
-            x.get("depth", 0),
             -x.get("final_score", x.get("score", 0)),
+            x.get("depth", 0),
         ),
     )
 
