@@ -58,6 +58,7 @@ def expand_context(
     best_scores = {}
 
     results: list[dict] = []
+    result_index: dict[str, int] = {}
 
     # -------------------------------------------------
     # Priority queue
@@ -108,7 +109,11 @@ def expand_context(
 
         best_scores[current_fqn] = propagated_score
 
-        if current_fqn not in graph.nodes:
+        # Unresolved call targets (externals, builtins) exist in the graph
+        # only as placeholder nodes with no chunk behind them. They cannot be
+        # shown to the reranker or the LLM, so they must not use up the
+        # expansion budget.
+        if current_fqn not in graph.nodes or graph.get_node_type(current_fqn) is None:
             continue
 
         # -------------------------------------------------
@@ -121,20 +126,30 @@ def expand_context(
         # Store expanded node
         # -------------------------------------------------
 
-        results.append(
-            {
-                "fqn": current_fqn,
-                "type": graph.get_node_type(current_fqn),
-                "depth": depth,
-                "calls": graph.get_calls(current_fqn),
-                "called_by": graph.get_called_by(current_fqn),
-                "propagated_score": round(
-                    propagated_score,
-                    4,
-                ),
-                "degree": degree,
-            }
-        )
+        # A node can be reached again via a stronger path. Update its
+        # entry instead of appending a duplicate (duplicates used to take
+        # several of the final top-k slots); its neighbours are still
+        # re-expanded below with the stronger score.
+        if current_fqn in result_index:
+            entry = results[result_index[current_fqn]]
+            entry["propagated_score"] = round(propagated_score, 4)
+            entry["depth"] = min(entry["depth"], depth)
+        else:
+            result_index[current_fqn] = len(results)
+            results.append(
+                {
+                    "fqn": current_fqn,
+                    "type": graph.get_node_type(current_fqn),
+                    "depth": depth,
+                    "calls": graph.get_calls(current_fqn),
+                    "called_by": graph.get_called_by(current_fqn),
+                    "propagated_score": round(
+                        propagated_score,
+                        4,
+                    ),
+                    "degree": degree,
+                }
+            )
 
         # -------------------------------------------------
         # Debug
@@ -161,6 +176,9 @@ def expand_context(
         # =================================================
 
         for edge in graph.get_calls(current_fqn):
+            if graph.get_node_type(edge["target"]) is None:
+                continue
+
             # ---------------------------------------------
             # Operation-aware traversal gating
             # ---------------------------------------------

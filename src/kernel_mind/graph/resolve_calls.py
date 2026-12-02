@@ -25,6 +25,44 @@ def build_symbol_map(
     return symbol_map
 
 
+def build_suffix_index(
+    chunks: list[CodeChunk],
+) -> dict[str, list[str]]:
+    """
+    Maps every dotted suffix of an FQN (of 2+ parts) to the FQNs ending in it.
+
+    Imports name modules by their import path ("kernel_mind.retrieval.expand")
+    while chunk FQNs come from file paths, which may carry a source-root
+    prefix ("src.kernel_mind.retrieval.expand", "backend.app.crud"). The
+    suffix index lets an import target find its indexed symbol.
+    """
+
+    index: dict[str, list[str]] = {}
+
+    for chunk in chunks:
+        parts = chunk.fqn.split(".")
+        for start in range(1, len(parts) - 1):
+            index.setdefault(".".join(parts[start:]), []).append(chunk.fqn)
+
+    return index
+
+
+def canonicalize_target(
+    target: str,
+    known_fqns: set[str] | None,
+    suffix_index: dict[str, list[str]] | None,
+) -> str:
+    """Map an import-path target to the indexed FQN it refers to, if unique."""
+    if not known_fqns or target in known_fqns or not suffix_index:
+        return target
+
+    matches = suffix_index.get(target, [])
+    if len(matches) == 1:
+        return matches[0]
+
+    return target
+
+
 # =====================================================
 # Resolve Calls
 # =====================================================
@@ -33,6 +71,8 @@ def build_symbol_map(
 def resolve_calls_for_chunk(
     chunk: CodeChunk,
     symbol_map: dict[str, list[str]],
+    known_fqns: set[str] | None = None,
+    suffix_index: dict[str, list[str]] | None = None,
 ) -> list[str]:
 
     resolved = []
@@ -47,13 +87,13 @@ def resolve_calls_for_chunk(
         # -----------------------------------
 
         if name in import_map:
-            target = import_map[name]
+            target = canonicalize_target(import_map[name], known_fqns, suffix_index)
             if target != chunk.fqn:
                 resolved.append(target)
             continue
 
         if call in import_map:
-            target = import_map[call]
+            target = canonicalize_target(import_map[call], known_fqns, suffix_index)
             if target != chunk.fqn:
                 resolved.append(target)
             continue
@@ -106,11 +146,15 @@ def resolve_all_calls(
 ):
 
     symbol_map = build_symbol_map(chunks)
+    known_fqns = {chunk.fqn for chunk in chunks}
+    suffix_index = build_suffix_index(chunks)
 
     for chunk in chunks:
         chunk.calls = resolve_calls_for_chunk(
             chunk,
             symbol_map,
+            known_fqns=known_fqns,
+            suffix_index=suffix_index,
         )
 
     return chunks

@@ -182,6 +182,16 @@ async def query_repository(request: QueryRequest):
             mode=mode,
         )
 
+        results = await generator.fill_evidence_gaps(
+            query=request.query,
+            results=results,
+            runtime=runtime,
+            provider=request.provider,
+            model=model,
+            api_key=request.api_key,
+            mode=mode,
+        )
+
         from kernel_mind.routing.traces import build_reasoning_trace
 
         trace = build_reasoning_trace(
@@ -190,7 +200,7 @@ async def query_repository(request: QueryRequest):
             chunk_lookup=runtime.chunk_lookup,
         )
 
-        answer = await generator.generate(
+        answer, included = await generator.generate_with_sources(
             query=request.query,
             results=results,
             provider=request.provider,
@@ -200,6 +210,8 @@ async def query_repository(request: QueryRequest):
             mode=mode,
             reasoning_effort=request.reasoning_effort,
         )
+
+        included_set = set(included)
 
         return QueryResponse(
             answer=answer,
@@ -212,6 +224,9 @@ async def query_repository(request: QueryRequest):
                     "end_line": r.get("end_line"),
                 }
                 for r in results
+                # Only cite what the model actually saw: results dropped by
+                # the context budget are not evidence for this answer.
+                if r["fqn"] in included_set
             ],
             trace=trace,
         )

@@ -12,7 +12,7 @@ from kernel_mind.retrieval.finetuning import (
 from kernel_mind.retrieval.operations import (
     compute_operation_match_score,
 )
-from kernel_mind.retrieval.tokenizer import tokenize
+from kernel_mind.retrieval.tokenizer import match_tokenize
 
 # =========================================================
 # Query Overlap
@@ -24,18 +24,27 @@ def compute_query_overlap(
     fqn: str,
 ) -> float:
     """
-    Computes lexical overlap between:
-    - user query
-    - fully-qualified symbol name
+    Lexical overlap between the user query and a fully-qualified symbol
+    name, as a bounded score in [0, 1].
+
+    Uses stemmed, stopword-free tokens. Saturates at
+    OVERLAP_SATURATION matching tokens so that a single long FQN cannot
+    outweigh the semantic retrieval signal it is blended with.
     """
 
-    query_tokens = set(tokenize(query))
+    query_tokens = set(match_tokenize(query))
 
-    symbol_tokens = set(tokenize(fqn))
+    if not query_tokens:
+        return 0.0
+
+    symbol_tokens = set(match_tokenize(fqn))
 
     overlap = query_tokens.intersection(symbol_tokens)
 
-    return len(overlap) * 0.8
+    return min(len(overlap), OVERLAP_SATURATION) / OVERLAP_SATURATION
+
+
+OVERLAP_SATURATION = 3
 
 # =========================================================
 # Base Graph Node Scoring
@@ -169,16 +178,13 @@ def rank_expansion_results(
         score += min(connectivity_bonus / 4, 0.35)
 
         # -------------------------------------------------
-        # Query Overlap Boost
-        #
-        # Re-anchor graph expansion
-        # to user intent
+        # Query overlap is NOT re-added here: it already shaped
+        # the seed scores (hybrid search) and the traversal
+        # multipliers (expansion), both of which are carried in
+        # propagated_score. Adding it a third time let symbol
+        # names dominate the ranking.
         # -------------------------------------------------
 
-        score += compute_query_overlap(
-            query=query,
-            fqn=node["fqn"],
-        )
         # -------------------------------------------------
         # Operation-aware specificity boost
         # -------------------------------------------------

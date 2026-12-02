@@ -111,6 +111,26 @@ class RepositoryIndexer:
         return {"repo_id": repo_name, "summary": summary}
 
 
+def format_result(r: dict, chunk) -> dict:
+    """Shape a retrieval result for the API (sources, trace, generation)."""
+    return {
+        "fqn": chunk.fqn,
+        "type": chunk.type,
+        "file": chunk.file_path,
+        "lines": f"{chunk.start_line}-{chunk.end_line}",
+        "start_line": chunk.start_line,
+        "end_line": chunk.end_line,
+        "code": chunk.code[:1500],
+        "docstring": chunk.docstring,
+        "calls": chunk.calls,
+        "score": r.get("final_score", r.get("score", 0)),
+        "depth": r.get("depth", 0),
+        "completion": r.get("completion", False),
+        "completed_from": r.get("completed_from"),
+        "requested": r.get("requested", False),
+    }
+
+
 class RetrievalService:
     def _get_runtime(self, repo_id: str):
         from kernel_mind.indexing.repository_runtime import RepositoryRuntime
@@ -153,25 +173,11 @@ class RetrievalService:
             final_top_k=config.final_top_k,
         )
 
-        formatted = []
-        for r in results:
-            chunk = runtime.chunk_lookup.get(r["fqn"])
-            if chunk:
-                formatted.append(
-                    {
-                        "fqn": chunk.fqn,
-                        "type": chunk.type,
-                        "file": chunk.file_path,
-                        "lines": f"{chunk.start_line}-{chunk.end_line}",
-                        "start_line": chunk.start_line,
-                        "end_line": chunk.end_line,
-                        "code": chunk.code[:1500],
-                        "docstring": chunk.docstring,
-                        "calls": chunk.calls,
-                        "score": r.get("final_score", r.get("score", 0)),
-                        "depth": r.get("depth", 0),
-                    }
-                )
+        formatted = [
+            format_result(r, runtime.chunk_lookup[r["fqn"]])
+            for r in results
+            if r["fqn"] in runtime.chunk_lookup
+        ]
 
         return formatted, runtime
 
@@ -190,6 +196,46 @@ class GenerationService:
             )
         return self._providers[key]
 
+    def _llm_call(self, provider: str, model: str, api_key: str | None, reasoning_effort: str):
+        llm_provider = self._get_provider(provider, api_key, model)
+        if provider == "openai" and model == "gpt-6-luna":
+            return lambda prompt: llm_provider.generate(
+                prompt=prompt, stream=False, reasoning_effort=reasoning_effort
+            )
+        return lambda prompt: llm_provider.generate(prompt=prompt, stream=False)
+
+    async def fill_evidence_gaps(
+        self,
+        query: str,
+        results: list,
+        runtime,
+        provider: str = "ollama",
+        model: str | None = None,
+        api_key: str | None = None,
+        mode=None,
+        reasoning_effort: str = "low",
+    ) -> list:
+        """Add graph neighbours the LLM needs before generating (see evidence_gaps)."""
+        from kernel_mind.generation.evidence_gaps import fill_evidence_gaps
+        from kernel_mind.generation.providers.factory import default_model_for_provider
+
+        model = model or default_model_for_provider(provider)
+        # The selection call only picks symbols; low effort is enough.
+        llm_call = self._llm_call(provider, model, api_key, "low")
+        augmented = fill_evidence_gaps(
+            query=query,
+            results=results,
+            runtime=runtime,
+            llm_call=llm_call,
+            mode=mode,
+        )
+        return [
+            item if not item.get("requested") else format_result(
+                item, runtime.chunk_lookup[item["fqn"]]
+            )
+            for item in augmented
+        ]
+
     async def generate(
         self,
         query: str,
@@ -201,7 +247,31 @@ class GenerationService:
         mode=None,
         reasoning_effort: str = "low",
     ) -> str:
-        from kernel_mind.generation.context_builder import build_context
+        answer, _ = await self.generate_with_sources(
+            query=query,
+            results=results,
+            provider=provider,
+            model=model,
+            api_key=api_key,
+            runtime=runtime,
+            mode=mode,
+            reasoning_effort=reasoning_effort,
+        )
+        return answer
+
+    async def generate_with_sources(
+        self,
+        query: str,
+        results: list,
+        provider: str = "ollama",
+        model: str | None = None,
+        api_key: str | None = None,
+        runtime=None,
+        mode=None,
+        reasoning_effort: str = "low",
+    ) -> tuple[str, list[str]]:
+        """Generate an answer; also return the FQNs that made it into the prompt."""
+        from kernel_mind.generation.context_builder import build_context_with_sources
         from kernel_mind.generation.prompt_loader import format_prompt
         from kernel_mind.generation.providers.factory import default_model_for_provider
         from kernel_mind.routing.confidence import compute_confidence
@@ -220,7 +290,7 @@ class GenerationService:
 
             runtime = MockRuntime(results)
 
-        context = build_context(
+        context, included = build_context_with_sources(
             results=results,
             runtime=runtime,
             mode=mode,
@@ -238,15 +308,9 @@ class GenerationService:
             confidence_score=confidence["score"],
         )
 
-        llm_provider = self._get_provider(provider, api_key, model)
-        if provider == "openai" and model == "gpt-6-luna":
-            response = llm_provider.generate(
-                prompt=prompt, stream=False, reasoning_effort=reasoning_effort
-            )
-        else:
-            response = llm_provider.generate(prompt=prompt, stream=False)
+        response = self._llm_call(provider, model, api_key, reasoning_effort)(prompt)
 
         if hasattr(response, "__iter__") and not isinstance(response, str):
-            return "".join(response)
+            response = "".join(response)
 
-        return response
+        return response, included

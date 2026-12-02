@@ -1,6 +1,7 @@
 from kernel_mind.download.scan_repo import (
     get_python_files,
 )
+from kernel_mind.parser.python.constants import attach_imported_constants
 from kernel_mind.parser.python.parser import (
     parse_python_file,
 )
@@ -23,6 +24,7 @@ def load_chunks(
 ):
 
     chunks = []
+    constants_registry: dict[str, dict[str, str]] = {}
 
     files = list(get_python_files(repo_path))
 
@@ -33,6 +35,7 @@ def load_chunks(
             file_chunks = parse_python_file(
                 path=file_path,
                 repo_path=repo_path,
+                constants_registry=constants_registry,
             )
 
             chunks.extend(file_chunks)
@@ -43,5 +46,7 @@ def load_chunks(
             print(file_path)
 
             print(e)
+
+    attach_imported_constants(chunks, constants_registry)
 
     return chunks

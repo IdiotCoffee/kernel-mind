@@ -25,6 +25,10 @@ class CodeChunk:
     start_line: int
     end_line: int
 
+    # Module-level constants this chunk reads: name -> assignment source.
+    # Defaulted so indexes saved before this field existed still load.
+    constants: dict[str, str] = field(default_factory=dict)
+
     def to_dict(self):
         return asdict(self)
 

@@ -33,5 +33,24 @@ def test_build_pair_includes_code_from_both_ends_of_long_function():
 
     assert "START_MARKER" in evidence
     assert "TAIL_MARKER" in evidence
-    assert "middle omitted for reranking" in evidence
-    assert len(evidence) < 1300
+    assert "[omitted]" in evidence
+    assert len(evidence) < 1800
+
+
+def test_code_excerpt_keeps_query_relevant_middle():
+    from kernel_mind.retrieval.rerank import _code_excerpt
+
+    filler = "\n".join(f"    value_{i} = compute_{i}()" for i in range(80))
+    code = (
+        "def long_function():\n"
+        + filler
+        + "\n    context = build_context(results)\n"
+        + filler
+        + "\n    return answer\n"
+    )
+
+    excerpt = _code_excerpt(code, query="how is the context built?")
+
+    assert "def long_function" in excerpt
+    assert "return answer" in excerpt
+    assert "build_context(results)" in excerpt

@@ -1,4 +1,5 @@
 from kernel_mind.generation.context_builder import build_context
+from kernel_mind.generation.evidence_gaps import fill_evidence_gaps
 from kernel_mind.generation.prompt_loader import format_prompt
 
 
@@ -66,7 +67,17 @@ class AnswerGenerator:
         confidence,
         stream=True,
         evaluation_mode=False,
+        fill_gaps=True,
     ):
+
+        if fill_gaps and not evaluation_mode:
+            results = fill_evidence_gaps(
+                query=query,
+                results=results,
+                runtime=runtime,
+                llm_call=lambda prompt: self.provider.generate(prompt=prompt, stream=False),
+                mode=mode,
+            )
 
         context = build_context(
             results=results, runtime=runtime, mode=mode, evaluation_mode=evaluation_mode, query=query

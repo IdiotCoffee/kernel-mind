@@ -1,4 +1,4 @@
-from kernel_mind.retrieval.tokenizer import tokenize
+from kernel_mind.retrieval.tokenizer import match_tokenize, stem_token
 
 # =========================================================
 # Operation Vocabulary
@@ -24,7 +24,8 @@ AUTH_OPERATIONS = {
     "register",
 }
 
-ALL_OPERATIONS = CRUD_OPERATIONS | AUTH_OPERATIONS
+# Stemmed so they compare against match_tokenize() output.
+ALL_OPERATIONS = {stem_token(op) for op in CRUD_OPERATIONS | AUTH_OPERATIONS}
 
 
 # =========================================================
@@ -34,7 +35,7 @@ ALL_OPERATIONS = CRUD_OPERATIONS | AUTH_OPERATIONS
 
 def extract_operations(query: str):
 
-    tokens = set(tokenize(query))
+    tokens = set(match_tokenize(query))
 
     return tokens.intersection(ALL_OPERATIONS)
 
@@ -64,7 +65,7 @@ def compute_operation_match_score(
     if not query_ops:
         return 0.0
 
-    fqn_tokens = set(tokenize(fqn))
+    fqn_tokens = set(match_tokenize(fqn))
 
     overlap = query_ops.intersection(fqn_tokens)
 

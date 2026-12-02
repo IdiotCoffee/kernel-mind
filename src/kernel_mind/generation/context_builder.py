@@ -59,6 +59,8 @@ def _build_evaluation_section(chunk, item):
     if "depth" in item:
         section.append(f"DEPTH:\n{item['depth']}")
 
+    section.extend(_constants_section(chunk))
+
     code_limit = 500
     code = chunk.code[:code_limit]
     if len(chunk.code) > code_limit:
@@ -66,6 +68,71 @@ def _build_evaluation_section(chunk, item):
     section.append(f"CODE:\n{code}")
 
     return section
+
+
+def _class_outline(code: str) -> str:
+    """
+    Signature-level view of a class: header, class attributes, decorators
+    and method signatures, without method bodies.
+    """
+    lines = code.splitlines()
+    if not lines:
+        return code
+
+    outline = []
+    index = 0
+    # Class header (may span lines for long base lists).
+    while index < len(lines):
+        outline.append(lines[index])
+        if lines[index].rstrip().endswith(":"):
+            index += 1
+            break
+        index += 1
+
+    body = [line for line in lines[index:] if line.strip()]
+    if not body:
+        return "\n".join(outline)
+    indent = len(body[0]) - len(body[0].lstrip())
+
+    in_signature = False
+    for line in lines[index:]:
+        stripped = line.strip()
+        if not stripped:
+            continue
+        line_indent = len(line) - len(line.lstrip())
+        if in_signature:
+            outline.append(line)
+            in_signature = not stripped.endswith(":")
+            continue
+        if line_indent != indent:
+            continue
+        if stripped.startswith(("def ", "async def ")):
+            outline.append(line)
+            in_signature = not stripped.endswith(":")
+        elif stripped.startswith("@") or (
+            "=" in stripped and not stripped.startswith(("#", "return", "if ", "for "))
+        ):
+            outline.append(line)
+
+    return "\n".join(outline)
+
+
+def _constants_section(chunk):
+    constants = getattr(chunk, "constants", None) or {}
+    if not constants:
+        return []
+    return ["CONSTANTS:\n" + "\n".join(constants.values())]
+
+
+def _provenance(item):
+    """Why this symbol is in context: ranked, completed callee, or requested."""
+    if item.get("completion"):
+        return [f"INCLUDED_AS:\ndirect callee of {item.get('completed_from')}"]
+    if item.get("requested"):
+        return ["INCLUDED_AS:\nrequested to fill an evidence gap"]
+    if "final_score" in item:
+        return [f"RETRIEVAL_SCORE:\n{round(item['final_score'], 4)}"]
+    return []
 
 
 def _build_interactive_section(chunk, item):
@@ -107,10 +174,22 @@ def _build_interactive_section(chunk, item):
         if graph_called_by:
             section.append("GRAPH_CALLED_BY:\n" + "\n".join(graph_called_by))
 
-    if "final_score" in item:
-        section.append(f"RETRIEVAL_SCORE:\n{round(item['final_score'], 4)}")
+    section.extend(_provenance(item))
+    section.extend(_constants_section(chunk))
 
-    code_limit = 8500
+    if item.get("outline_only"):
+        # The class's methods are already in context as their own sections;
+        # repeating their bodies here would only spend budget.
+        shown = ", ".join(item["outline_only"])
+        section.append(
+            f"CODE (outline; full bodies shown separately for: {shown}):\n"
+            + _class_outline(chunk.code)
+        )
+        return section
+
+    # Supplementary symbols get a smaller code window so they cannot crowd
+    # out ranked evidence from the context budget.
+    code_limit = 2500 if item.get("completion") else 8500
     code = chunk.code[:code_limit]
     if len(chunk.code) > code_limit:
         code += f"\n...[truncated; {len(chunk.code) - code_limit} characters omitted]"
@@ -119,11 +198,36 @@ def _build_interactive_section(chunk, item):
     return section
 
 
+# ~25k tokens. The old 30k-char budget (~7.5k tokens) dropped the largest,
+# often most relevant, chunks once a handful of results were in.
+DEFAULT_MAX_CONTEXT_CHARS = 100_000
+
+
 def build_context(
     results,
     runtime,
     mode=None,
-    max_chars: int = 30000,
+    max_chars: int = DEFAULT_MAX_CONTEXT_CHARS,
+    evaluation_mode: bool = False,
+    query: str | None = None,
+):
+    """Build the repository evidence context string (see build_context_with_sources)."""
+    context, _ = build_context_with_sources(
+        results,
+        runtime,
+        mode=mode,
+        max_chars=max_chars,
+        evaluation_mode=evaluation_mode,
+        query=query,
+    )
+    return context
+
+
+def build_context_with_sources(
+    results,
+    runtime,
+    mode=None,
+    max_chars: int = DEFAULT_MAX_CONTEXT_CHARS,
     evaluation_mode: bool = False,
     query: str | None = None,
 ):
@@ -151,11 +255,26 @@ def build_context(
         ),
     )
 
+    # Symbols the generator explicitly requested claim budget first (they
+    # were judged necessary); everything else fills the rest by rank. The
+    # emitted order still follows rank.
+    budget_order = [item for item in results if item.get("requested")]
+    budget_order += [item for item in results if not item.get("requested")]
+    rank_position = {id(item): index for index, item in enumerate(results)}
+
+    # Classes whose methods are also in context are rendered as outlines.
+    methods_by_class: dict[str, list[str]] = {}
+    for item in results:
+        member = runtime.chunk_lookup.get(item["fqn"])
+        parent = getattr(member, "parent_fqn", None) if member else None
+        if parent:
+            methods_by_class.setdefault(parent, []).append(member.name)
+
     sections = []
     total_chars = 0
     seen = set()
 
-    for item in results:
+    for item in budget_order:
         chunk = runtime.chunk_lookup.get(item["fqn"])
 
         if not chunk or chunk.fqn in seen:
@@ -163,12 +282,13 @@ def build_context(
 
         seen.add(chunk.fqn)
 
-        context_item = item
+        context_item = dict(item)
         graph = getattr(runtime, "graph", None)
         if not evaluation_mode and graph is not None:
-            context_item = dict(item)
             context_item["graph_calls"] = graph.get_calls(chunk.fqn)
             context_item["graph_called_by"] = graph.get_called_by(chunk.fqn)
+        if chunk.type == "class" and methods_by_class.get(chunk.fqn):
+            context_item["outline_only"] = methods_by_class[chunk.fqn]
 
         if evaluation_mode:
             section = _build_evaluation_section(chunk, item)
@@ -180,7 +300,12 @@ def build_context(
         if total_chars + len(text) > max_chars:
             continue
 
-        sections.append(text)
+        sections.append((rank_position[id(item)], chunk.fqn, text))
         total_chars += len(text)
 
-    return "\n".join(sections)
+    sections.sort(key=lambda entry: entry[0])
+
+    context = "\n".join(text for _, _, text in sections)
+    included = [fqn for _, fqn, _ in sections]
+
+    return context, included

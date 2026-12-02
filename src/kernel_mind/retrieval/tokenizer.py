@@ -31,6 +31,80 @@ class TokenizerConfig:
     split_camel_case: bool = True
     split_snake_case: bool = True
     keep_dotted_paths: bool = False  # If True, keeps module.path as single token
+    stem: bool = False  # Reduce inflections so "reranking" matches "rerank"
+
+
+# ---------------------------------------------------------
+# Light stemming
+#
+# Natural-language questions use inflected words ("reranking",
+# "expansion", "building") while symbols use base forms ("rerank",
+# "expand_context", "build_context"). Without stemming those never
+# match lexically. Porter would map expansion -> "expans" and expand ->
+# "expand", so we use a small suffix stripper tuned for code vocabulary:
+# what matters is that related forms land on the same token.
+# ---------------------------------------------------------
+
+_STEM_SUFFIXES: tuple[tuple[str, str], ...] = (
+    ("ansion", "and"),   # expansion -> expand
+    ("ension", "end"),   # extension -> extend
+    ("ations", "at"),    # generations -> generat
+    ("ation", "at"),     # generation -> generat
+    ("ities", ""),
+    ("ity", ""),
+    ("ments", ""),
+    ("ment", ""),
+    ("ings", ""),
+    ("ing", ""),         # reranking -> rerank, building -> build
+    ("ions", ""),
+    ("ion", ""),
+    ("ers", ""),
+    ("er", ""),          # reranker -> rerank, builder -> build
+    ("ors", ""),
+    ("or", ""),          # generator -> generat
+    ("ies", "y"),        # queries -> query
+    ("ed", ""),
+    ("es", ""),
+    ("als", ""),
+    ("al", ""),          # retrieval -> retriev
+    ("e", ""),           # generate -> generat, retrieve -> retriev
+    ("s", ""),
+)
+
+_MIN_STEM_LENGTH = 3
+_NO_DOUBLE_COLLAPSE = set("lsz")
+_MIN_COLLAPSE_LENGTH = 4
+_MIN_ED_TOKEN_LENGTH = 6
+
+
+def stem_token(token: str) -> str:
+    """Strip one inflectional/derivational suffix from a lowercase token."""
+    if len(token) <= _MIN_STEM_LENGTH or not token.isalpha():
+        return token
+
+    for suffix, replacement in _STEM_SUFFIXES:
+        if not token.endswith(suffix):
+            continue
+        if suffix == "s" and token.endswith(("ss", "us", "is")):
+            continue
+        # Short "-ed" words are usually roots (embed, seed, need), not past tense.
+        if suffix == "ed" and len(token) < _MIN_ED_TOKEN_LENGTH:
+            continue
+        stem = token[: -len(suffix)] + replacement
+        if len(stem) < _MIN_STEM_LENGTH:
+            continue
+        # embedding -> embedd -> embed, running -> runn -> run
+        if (
+            suffix in {"ing", "ed", "er", "ers", "ings"}
+            and len(stem) >= _MIN_COLLAPSE_LENGTH
+            and stem[-1] == stem[-2]
+            and stem[-1] not in _NO_DOUBLE_COLLAPSE
+            and stem[-1] not in "aeiou"
+        ):
+            stem = stem[:-1]
+        return stem
+
+    return token
 
 
 # Default stopwords for code search
@@ -70,7 +144,7 @@ class LexicalTokenizer:
 
     # Regex patterns
     CAMEL_CASE_PATTERN = re.compile(r"([a-z0-9])([A-Z])")
-    SEPARATORS_PATTERN = re.compile(r"[._/\\()=:,\[\]{}<>+\-]")
+    SEPARATORS_PATTERN = re.compile(r"[._/\\()=:,;?!'\"`#@*%&|^~$\[\]{}<>+\-]")
     WHITESPACE_PATTERN = re.compile(r"\s+")
 
     def __init__(self, config: TokenizerConfig | None = None):
@@ -105,6 +179,9 @@ class LexicalTokenizer:
             ]
         else:
             tokens = [t for t in tokens if len(t) >= self.config.min_token_length]
+
+        if self.config.stem:
+            tokens = [stem_token(t) for t in tokens]
 
         return tokens
 
@@ -278,10 +355,21 @@ _default_lexical = LexicalTokenizer(TokenizerConfig(
     min_token_length=1,
 ))
 
-# BM25 tokenizer (matches old retrieval/bm25.py tokenize() behavior)
+# BM25 tokenizer: stopword-filtered and stemmed. Stemming changes the
+# indexed vocabulary, so repositories must be re-indexed after upgrading.
 _bm25_lexical = LexicalTokenizer(TokenizerConfig(
     remove_stopwords=True,
     min_token_length=2,
+    stem=True,
+))
+
+# Matching tokenizer for query <-> symbol-name overlap scoring.
+# Stopwords are removed so "the"/"from"/"and" never count as overlap,
+# and tokens are stemmed so "reranking" matches "rerank".
+_match_lexical = LexicalTokenizer(TokenizerConfig(
+    remove_stopwords=True,
+    min_token_length=2,
+    stem=True,
 ))
 
 
@@ -301,3 +389,8 @@ def bm25_tokenize(text: str) -> list[str]:
     Matches: retrieval/bm25.py tokenize()
     """
     return _bm25_lexical.tokenize(text)
+
+
+def match_tokenize(text: str) -> list[str]:
+    """Tokenize for query/symbol overlap scoring (stopword-free, stemmed)."""
+    return _match_lexical.tokenize(text)

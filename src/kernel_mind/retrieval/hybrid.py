@@ -98,10 +98,16 @@ class HybridRetriever:
 
         reranked = []
 
+        # RRF scores are tiny (at most 2 / (k + 1) ~= 0.033) while the
+        # overlap score is in [0, 1]. Normalize RRF to [0, 1] first so the
+        # 0.7 / 0.3 weights mean what they say; otherwise a single matching
+        # name token outweighs the whole BM25 + embedding signal.
+        max_base = max((item["score"] for item in candidates), default=0.0)
+
         for item in candidates:
             chunk = item["chunk"]
 
-            base_score = item["score"]
+            base_score = item["score"] / max_base if max_base > 0 else 0.0
 
             # -----------------------------------
             # Query-symbol overlap
