@@ -1,23 +1,12 @@
 from kernel_mind.routing.modes import QueryMode
 
-# Threshold constants
-WORKFLOW_OVERLAP_THRESHOLD = 1.0
-WORKFLOW_DEPTH_THRESHOLD = 1
-WORKFLOW_SCORE_THRESHOLD = 1.0
-WORKFLOW_HIGH_SCORE_THRESHOLD = 2.5
-
 
 def workflow_filter(results, query=None):
+    """Drop only explicitly unrelated workflow-name matches.
+
+    Results have already been ranked and reranked. A second numeric score
+    threshold here can discard useful deeper call-chain evidence.
     """
-    Filter workflow evidence aggressively.
-
-    Goal:
-    preserve causal chains
-    suppress neighboring auth workflows.
-    """
-
-    filtered = []
-
     noisy_patterns = [
         "recover_password",
         "reset_password",
@@ -34,38 +23,30 @@ def workflow_filter(results, query=None):
 
         query_tokens = set(re.findall(r"[a-z0-9]+", query.lower()))
 
+    filtered = []
     for item in results:
         fqn = item["fqn"].lower()
-
-        matching_noise = next((p for p in noisy_patterns if p in fqn), None)
+        matching_noise = next((pattern for pattern in noisy_patterns if pattern in fqn), None)
         if matching_noise:
             noise_tokens = set(matching_noise.split("_"))
             if not query_tokens.intersection(noise_tokens):
                 continue
-
-        depth = item.get("depth", 0)
-
-        overlap = item.get("overlap")
-        if overlap is None and query_tokens:
-            symbol_tokens = set(re.findall(r"[a-z0-9]+", fqn))
-            overlap = 0.8 * len(query_tokens.intersection(symbol_tokens))
-        overlap = overlap or 0
-
-        score = item.get(
-            "final_score",
-            item.get("score", 0),
-        )
-
-        keep = (
-            overlap >= WORKFLOW_OVERLAP_THRESHOLD
-            or (depth <= WORKFLOW_DEPTH_THRESHOLD and score >= WORKFLOW_SCORE_THRESHOLD)
-            or score >= WORKFLOW_HIGH_SCORE_THRESHOLD
-        )
-
-        if keep:
-            filtered.append(item)
+        filtered.append(item)
 
     return filtered
+
+
+def _format_graph_edges(edges):
+    lines = []
+    for edge in edges[:8]:
+        target = edge.get("target")
+        if not target:
+            continue
+        edge_type = edge.get("edge_type", "call")
+        weight = edge.get("weight")
+        suffix = f", weight={weight:g}" if isinstance(weight, (int, float)) else ""
+        lines.append(f"{target} [{edge_type}{suffix}]")
+    return lines
 
 
 def _build_evaluation_section(chunk, item):
@@ -115,6 +96,16 @@ def _build_interactive_section(chunk, item):
 
     if "depth" in item:
         section.append(f"GRAPH_DEPTH:\n{item['depth']}")
+
+    if item.get("graph_calls"):
+        graph_calls = _format_graph_edges(item["graph_calls"])
+        if graph_calls:
+            section.append("GRAPH_CALLS:\n" + "\n".join(graph_calls))
+
+    if item.get("graph_called_by"):
+        graph_called_by = _format_graph_edges(item["graph_called_by"])
+        if graph_called_by:
+            section.append("GRAPH_CALLED_BY:\n" + "\n".join(graph_called_by))
 
     if "final_score" in item:
         section.append(f"RETRIEVAL_SCORE:\n{round(item['final_score'], 4)}")
@@ -172,10 +163,17 @@ def build_context(
 
         seen.add(chunk.fqn)
 
+        context_item = item
+        graph = getattr(runtime, "graph", None)
+        if not evaluation_mode and graph is not None:
+            context_item = dict(item)
+            context_item["graph_calls"] = graph.get_calls(chunk.fqn)
+            context_item["graph_called_by"] = graph.get_called_by(chunk.fqn)
+
         if evaluation_mode:
             section = _build_evaluation_section(chunk, item)
         else:
-            section = _build_interactive_section(chunk, item)
+            section = _build_interactive_section(chunk, context_item)
 
         text = "\n\n" + ("-" * 80) + "\n\n" + "\n\n".join(section)
 

@@ -81,6 +81,9 @@ class CrossEncoderReranker:
 
             valid_candidates.append((item, chunk))
 
+        if not valid_candidates:
+            return []
+
         # -----------------------------------
         # Cross-encoder scoring
         # -----------------------------------
@@ -99,8 +102,12 @@ class CrossEncoderReranker:
 
         min_score = float(min(scores))
         max_score = float(max(scores))
+        score_range = max_score - min_score
 
-        score_range = float(max_score - min_score)
+        candidate_scores = [float(item.get("score", 0)) for item, _ in valid_candidates]
+        min_candidate_score = min(candidate_scores)
+        max_candidate_score = max(candidate_scores)
+        candidate_score_range = max_candidate_score - min_candidate_score
 
         reranked = []
 
@@ -111,19 +118,25 @@ class CrossEncoderReranker:
 
             if score_range == 0:
                 normalized_cross_score = 0.5
-
             else:
-                normalized_cross_score = float((float(score) - min_score) / score_range)
-            # -----------------------------------
-            # Final blended score
-            # -----------------------------------
+                normalized_cross_score = (float(score) - min_score) / score_range
 
-            # final_score = item["score"] * 0.4 + normalized_cross * 0.6
-            final_score = item["score"] * 0.7 + normalized_cross_score * 0.3
+            base_score = float(item.get("score", 0))
+            if candidate_score_range == 0:
+                normalized_candidate_score = 0.5
+            else:
+                normalized_candidate_score = (
+                    base_score - min_candidate_score
+                ) / candidate_score_range
+
+            # Both scores are now in [0, 1], so the blend weights have a
+            # predictable influence on the final order.
+            final_score = normalized_candidate_score * 0.7 + normalized_cross_score * 0.3
             reranked.append(
                 {
                     **item,
                     "cross_score": float(score),
+                    "normalized_candidate_score": round(normalized_candidate_score, 4),
                     "normalized_cross_score": round(
                         normalized_cross_score,
                         4,
