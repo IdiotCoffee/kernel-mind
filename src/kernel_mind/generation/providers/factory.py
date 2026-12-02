@@ -20,6 +20,19 @@ class ProviderType(str, Enum):
     OLLAMA = "ollama"
 
 
+DEFAULT_MODELS = {
+    ProviderType.SARVAM: "sarvam-105b",
+    ProviderType.OPENAI: "gpt-6-luna",
+    ProviderType.OLLAMA: "llama3.1",
+}
+
+
+def default_model_for_provider(provider_type: str | ProviderType) -> str:
+    if isinstance(provider_type, str):
+        provider_type = ProviderType(provider_type.lower())
+    return DEFAULT_MODELS[provider_type]
+
+
 class ProviderFactory:
     """Factory for creating LLM provider instances."""
 
@@ -46,6 +59,7 @@ class ProviderFactory:
             raise ValueError(f"Unknown provider type: {provider_type}")
 
         provider_class = cls._providers[provider_type]
+        model = model or default_model_for_provider(provider_type)
 
         if provider_type == ProviderType.OLLAMA:
             return provider_class(model=model, **kwargs)
@@ -76,7 +90,7 @@ class ProviderFactory:
             api_key = os.getenv(env_var, "")
 
         # Get model from env
-        model = os.getenv("LLM_MODEL")
+        model = os.getenv("LLM_MODEL") or default_model_for_provider(provider_type)
 
         # Get Ollama base URL
         base_url = os.getenv("OLLAMA_BASE_URL") if provider_type == ProviderType.OLLAMA else None

@@ -33,3 +33,29 @@ def test_context_keeps_high_relevance_deeper_evidence_first():
     context = build_context(results, runtime, max_chars=500)
 
     assert context.index("high relevance implementation") < context.index("low relevance")
+
+
+def test_interactive_context_keeps_complete_medium_sized_function():
+    chunk = _chunk("pkg.pipeline", "def pipeline():\n" + "x = 1\n" * 700)
+    runtime = SimpleNamespace(chunk_lookup={chunk.fqn: chunk})
+
+    context = build_context(
+        [{"fqn": chunk.fqn, "depth": 0, "final_score": 1.0}], runtime
+    )
+
+    assert "x = 1\n" * 700 in context
+    assert "truncated" not in context
+
+
+def test_oversized_section_does_not_block_later_fitting_context():
+    large = _chunk("pkg.large", "z" * 9000)
+    small = _chunk("pkg.small", "useful later evidence")
+    runtime = SimpleNamespace(chunk_lookup={large.fqn: large, small.fqn: small})
+    results = [
+        {"fqn": large.fqn, "depth": 0, "final_score": 1.0},
+        {"fqn": small.fqn, "depth": 1, "final_score": 0.8},
+    ]
+
+    context = build_context(results, runtime, max_chars=1000)
+
+    assert "useful later evidence" in context

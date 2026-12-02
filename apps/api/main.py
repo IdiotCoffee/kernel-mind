@@ -1,7 +1,7 @@
 import uuid
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
@@ -72,7 +72,8 @@ class IndexResponse(BaseModel):
 class QueryRequest(BaseModel):
     query: str
     provider: str = "ollama"
-    model: str = "llama3.1"
+    model: str | None = None
+    reasoning_effort: Literal["low", "medium", "high", "xhigh", "max"] = "low"
     api_key: str | None = None
     repo_id: str | None = None
 
@@ -167,12 +168,18 @@ async def query_repository(request: QueryRequest):
         raise HTTPException(status_code=400, detail="repo_id required")
 
     try:
+        from kernel_mind.generation.providers.factory import default_model_for_provider
+        from kernel_mind.routing.classifier import QueryClassifier
+
+        mode = QueryClassifier().classify(request.query)
+        model = request.model or default_model_for_provider(request.provider)
         results, runtime = await retriever.retrieve(
             query=request.query,
             repo_id=request.repo_id,
             provider=request.provider,
-            model=request.model,
+            model=model,
             api_key=request.api_key,
+            mode=mode,
         )
 
         from kernel_mind.routing.traces import build_reasoning_trace
@@ -187,9 +194,11 @@ async def query_repository(request: QueryRequest):
             query=request.query,
             results=results,
             provider=request.provider,
-            model=request.model,
+            model=model,
             api_key=request.api_key,
             runtime=runtime,
+            mode=mode,
+            reasoning_effort=request.reasoning_effort,
         )
 
         return QueryResponse(
@@ -331,7 +340,7 @@ async def get_models():
     return ModelsResponse(
         providers={
             "ollama": ollama_models,
-            "openai": ["gpt-4o", "gpt-4o-mini", "gpt-3.5-turbo"],
+            "openai": ["gpt-6-luna", "gpt-4o", "gpt-4o-mini", "gpt-3.5-turbo"],
             "sarvam": ["sarvam-105b"],
         },
         ollama_reachable=reachable,

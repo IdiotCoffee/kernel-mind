@@ -16,7 +16,7 @@ services:
       - PYTHONUNBUFFERED=1
       - DEVICE=cpu
       - LLM_PROVIDER=${LLM_PROVIDER:-ollama}
-      - LLM_MODEL=${LLM_MODEL:-llama3.1}
+      - LLM_MODEL=${LLM_MODEL:-}
       - OLLAMA_BASE_URL=${OLLAMA_BASE_URL:-http://127.0.0.1:11434}
 
   ui:

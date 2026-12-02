@@ -122,20 +122,27 @@ class RetrievalService:
         query: str,
         repo_id: str,
         provider: str = "ollama",
-        model: str = "llama3.1",
+        model: str | None = None,
         api_key: str | None = None,
+        mode=None,
     ):
         from kernel_mind.retrieval.pipeline import retrieve_context
+        from kernel_mind.routing.executor import DEFAULT_RETRIEVAL_CONFIGS
+        from kernel_mind.routing.modes import QueryMode
 
         runtime = self._get_runtime(repo_id)
+        mode = mode or QueryMode.GENERAL_QA
+        config = DEFAULT_RETRIEVAL_CONFIGS.get(
+            mode, DEFAULT_RETRIEVAL_CONFIGS[QueryMode.GENERAL_QA]
+        )
 
         results = retrieve_context(
             query=query,
             runtime=runtime,
-            retrieval_top_k=8,
-            expansion_depth=3,
-            expansion_nodes=35,
-            final_top_k=15,
+            retrieval_top_k=config.retrieval_top_k,
+            expansion_depth=config.expansion_depth,
+            expansion_nodes=config.expansion_nodes,
+            final_top_k=config.final_top_k,
         )
 
         formatted = []
@@ -180,14 +187,20 @@ class GenerationService:
         query: str,
         results: list,
         provider: str = "ollama",
-        model: str = "llama3.1",
+        model: str | None = None,
         api_key: str | None = None,
         runtime=None,
+        mode=None,
+        reasoning_effort: str = "low",
     ) -> str:
         from kernel_mind.generation.context_builder import build_context
         from kernel_mind.generation.prompt_loader import format_prompt
+        from kernel_mind.generation.providers.factory import default_model_for_provider
         from kernel_mind.routing.confidence import compute_confidence
         from kernel_mind.routing.modes import QueryMode
+
+        model = model or default_model_for_provider(provider)
+        mode = mode or QueryMode.GENERAL_QA
 
         if runtime is None:
 
@@ -202,14 +215,15 @@ class GenerationService:
         context = build_context(
             results=results,
             runtime=runtime,
-            mode=QueryMode.GENERAL_QA,
+            mode=mode,
             evaluation_mode=False,
+            query=query,
         )
 
         confidence = compute_confidence(results)
 
         prompt = format_prompt(
-            mode=QueryMode.GENERAL_QA,
+            mode=mode,
             query=query,
             context=context,
             confidence_label=confidence["label"],
@@ -217,7 +231,12 @@ class GenerationService:
         )
 
         llm_provider = self._get_provider(provider, api_key, model)
-        response = llm_provider.generate(prompt=prompt, stream=False)
+        if provider == "openai" and model == "gpt-6-luna":
+            response = llm_provider.generate(
+                prompt=prompt, stream=False, reasoning_effort=reasoning_effort
+            )
+        else:
+            response = llm_provider.generate(prompt=prompt, stream=False)
 
         if hasattr(response, "__iter__") and not isinstance(response, str):
             return "".join(response)

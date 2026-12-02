@@ -7,7 +7,7 @@ WORKFLOW_SCORE_THRESHOLD = 1.0
 WORKFLOW_HIGH_SCORE_THRESHOLD = 2.5
 
 
-def workflow_filter(results):
+def workflow_filter(results, query=None):
     """
     Filter workflow evidence aggressively.
 
@@ -28,15 +28,28 @@ def workflow_filter(results):
         "test_email",
     ]
 
+    query_tokens = set()
+    if query:
+        import re
+
+        query_tokens = set(re.findall(r"[a-z0-9]+", query.lower()))
+
     for item in results:
         fqn = item["fqn"].lower()
 
-        if any(p in fqn for p in noisy_patterns):
-            continue
+        matching_noise = next((p for p in noisy_patterns if p in fqn), None)
+        if matching_noise:
+            noise_tokens = set(matching_noise.split("_"))
+            if not query_tokens.intersection(noise_tokens):
+                continue
 
         depth = item.get("depth", 0)
 
-        overlap = item.get("overlap", 0)
+        overlap = item.get("overlap")
+        if overlap is None and query_tokens:
+            symbol_tokens = set(re.findall(r"[a-z0-9]+", fqn))
+            overlap = 0.8 * len(query_tokens.intersection(symbol_tokens))
+        overlap = overlap or 0
 
         score = item.get(
             "final_score",
@@ -66,7 +79,10 @@ def _build_evaluation_section(chunk, item):
         section.append(f"DEPTH:\n{item['depth']}")
 
     code_limit = 500
-    section.append(f"CODE:\n{chunk.code[:code_limit]}")
+    code = chunk.code[:code_limit]
+    if len(chunk.code) > code_limit:
+        code += f"\n...[truncated; {len(chunk.code) - code_limit} characters omitted]"
+    section.append(f"CODE:\n{code}")
 
     return section
 
@@ -103,8 +119,11 @@ def _build_interactive_section(chunk, item):
     if "final_score" in item:
         section.append(f"RETRIEVAL_SCORE:\n{round(item['final_score'], 4)}")
 
-    code_limit = 1500
-    section.append(f"CODE:\n{chunk.code[:code_limit]}")
+    code_limit = 8500
+    code = chunk.code[:code_limit]
+    if len(chunk.code) > code_limit:
+        code += f"\n...[truncated; {len(chunk.code) - code_limit} characters omitted]"
+    section.append(f"CODE:\n{code}")
 
     return section
 
@@ -113,8 +132,9 @@ def build_context(
     results,
     runtime,
     mode=None,
-    max_chars: int = 12000,
+    max_chars: int = 30000,
     evaluation_mode: bool = False,
+    query: str | None = None,
 ):
     """
     Build structured repository evidence context.
@@ -130,7 +150,7 @@ def build_context(
         max_chars = 5000
 
     if mode == QueryMode.WORKFLOW:
-        results = workflow_filter(results)
+        results = workflow_filter(results, query=query)
 
     results = sorted(
         results,
@@ -160,7 +180,7 @@ def build_context(
         text = "\n\n" + ("-" * 80) + "\n\n" + "\n\n".join(section)
 
         if total_chars + len(text) > max_chars:
-            break
+            continue
 
         sections.append(text)
         total_chars += len(text)

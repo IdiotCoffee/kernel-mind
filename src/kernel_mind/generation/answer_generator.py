@@ -69,7 +69,7 @@ class AnswerGenerator:
     ):
 
         context = build_context(
-            results=results, runtime=runtime, mode=mode, evaluation_mode=evaluation_mode
+            results=results, runtime=runtime, mode=mode, evaluation_mode=evaluation_mode, query=query
         )
 
         prompt = format_prompt(

@@ -11,7 +11,7 @@
     clearChat
   } from '../stores/chatStore.js';
   import { api } from '../api.js';
-  import { provider, model, apiKey, currentRepo } from '../stores/repoStore.js';
+  import { provider, model, apiKey, currentRepo, reasoningEffort } from '../stores/repoStore.js';
   import { updateTrace } from '../stores/traceStore.js';
   import { createEventDispatcher } from 'svelte';
 
@@ -43,6 +43,7 @@
         query: text,
         provider: $provider,
         model: $model,
+        reasoning_effort: $reasoningEffort,
         api_key: $apiKey || null,
         repo_id: $currentRepo
       })
@@ -104,7 +105,21 @@
       <h2>Chat</h2>
       <span>{$provider} / {$model}</span>
     </div>
-    <button type="button" on:click={clearChat} disabled={$isStreaming}>Clear</button>
+    <div class="header-actions">
+      {#if $provider === 'openai' && $model === 'gpt-6-luna'}
+        <label class="effort-control">
+          <span>Reasoning</span>
+          <select bind:value={$reasoningEffort} disabled={$isStreaming} aria-label="Reasoning effort">
+            <option value="low">Low</option>
+            <option value="medium">Medium</option>
+            <option value="high">High</option>
+            <option value="xhigh">Very high</option>
+            <option value="max">Max</option>
+          </select>
+        </label>
+      {/if}
+      <button type="button" on:click={clearChat} disabled={$isStreaming}>Clear</button>
+    </div>
   </header>
 
   <div class="messages" role="log" on:click={handleContentClick} on:keydown={() => {}}>
@@ -196,6 +211,29 @@
     margin-top: 4px;
     font-size: 12px;
     color: var(--fg-secondary);
+  }
+
+  .header-actions {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .effort-control {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--fg-muted);
+    font-size: 11px;
+  }
+
+  .effort-control select {
+    border: 1px solid var(--hairline);
+    border-radius: 8px;
+    background: var(--surface);
+    color: var(--fg-primary);
+    padding: 5px 7px;
+    font: inherit;
   }
 
   header button {

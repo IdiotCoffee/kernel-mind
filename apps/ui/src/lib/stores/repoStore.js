@@ -4,6 +4,7 @@ export const repoUrl = writable('');
 export const provider = writable(null);
 export const apiKey = writable('');
 export const model = writable('');
+export const reasoningEffort = writable('low');
 export const isIndexing = writable(false);
 export const repoIndexed = writable(false);
 export const currentRepo = writable(null);
@@ -30,6 +31,7 @@ export function resetRepoStore() {
   provider.set(null);
   apiKey.set('');
   model.set('');
+  reasoningEffort.set('low');
   isIndexing.set(false);
   repoIndexed.set(false);
   currentRepo.set(null);

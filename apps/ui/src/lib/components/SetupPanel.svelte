@@ -20,12 +20,12 @@
   ];
 
   const staticModels = {
-    openai: ['gpt-4o', 'gpt-4o-mini', 'gpt-3.5-turbo'],
+    openai: ['gpt-6-luna', 'gpt-4o', 'gpt-4o-mini', 'gpt-3.5-turbo'],
     sarvam: ['sarvam-105b']
   };
 
   const defaultModels = {
-    openai: 'gpt-4o-mini',
+    openai: 'gpt-6-luna',
     sarvam: 'sarvam-105b'
   };
 

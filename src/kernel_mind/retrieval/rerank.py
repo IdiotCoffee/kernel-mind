@@ -2,6 +2,18 @@
 from sentence_transformers import CrossEncoder
 
 DEBUG = False
+RERANKER_DOCSTRING_CHARS = 350
+RERANKER_CODE_CHARS = 900
+RERANKER_CODE_EDGE_CHARS = RERANKER_CODE_CHARS // 2
+
+
+def _code_excerpt(code: str) -> str:
+    """Keep a compact code sample from both ends of a potentially long symbol."""
+    if len(code) <= RERANKER_CODE_CHARS:
+        return code
+
+    edge = RERANKER_CODE_EDGE_CHARS
+    return f"{code[:edge]}\n... [middle omitted for reranking] ...\n{code[-edge:]}"
 
 
 class CrossEncoderReranker:
@@ -27,10 +39,13 @@ class CrossEncoderReranker:
         ]
 
         if chunk.docstring:
-            parts.append(chunk.docstring)
+            docstring = chunk.docstring.strip()
+            if len(docstring) > RERANKER_DOCSTRING_CHARS:
+                docstring = docstring[:RERANKER_DOCSTRING_CHARS] + " ... [truncated]"
+            parts.append(f"DOCSTRING: {docstring}")
 
         if chunk.code:
-            parts.append(chunk.code[:1500])
+            parts.append(f"CODE EXCERPT:\n{_code_excerpt(chunk.code)}")
 
         text = "\n".join(parts)
 

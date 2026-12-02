@@ -27,6 +27,9 @@ class QueryClassifier:
 
         self.workflow_patterns = [
             r"how does",
+            r"\bpipeline\b",
+            r"\bstep[- ]by[- ]step\b",
+            r"\bexecution path\b",
             r"workflow",
             r"flow",
             r"trace",
