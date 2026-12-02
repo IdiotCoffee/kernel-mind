@@ -1,3 +1,4 @@
+import shutil
 from pathlib import Path
 
 from git import Repo
@@ -13,8 +14,13 @@ def clone_repo(repo_url: str) -> str:
     repo_name = repo_url.split("/")[-1].replace(".git", "")
     path = repo_dir / repo_name
 
+    # Repository clones are disposable index inputs. Always fetch a fresh
+    # snapshot so re-indexing the same URL cannot silently reuse stale code.
     if path.exists():
-        return str(path)
+        if path.is_dir():
+            shutil.rmtree(path)
+        else:
+            path.unlink()
 
     Repo.clone_from(repo_url, path)
     return str(path)

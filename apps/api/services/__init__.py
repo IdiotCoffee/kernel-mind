@@ -21,7 +21,7 @@ class RepositoryIndexer:
         from kernel_mind.download.load_repo import clone_repo
         from kernel_mind.graph.build_graph import build_graph
         from kernel_mind.indexing.build_repository import build_repository
-        from kernel_mind.indexing.runtime_cache import drop_runtime, set_runtime
+        from kernel_mind.indexing.runtime_cache import clear_runtimes, set_runtime
         from kernel_mind.utils.device import get_device
         from kernel_mind.utils.tui_helpers import extract_repo_name, load_chunks
 
@@ -42,14 +42,22 @@ class RepositoryIndexer:
                     await result
 
         repo_name = extract_repo_name(repo_url)
-        repo_storage_path = Path(self.kernelmind_dir) / "repos" / repo_name
+        cache_roots = (
+            Path("repos"),
+            Path(self.kernelmind_dir) / "repos",
+        )
 
-        await _progress("cleanup", "Removing old repository artifacts...", 5)
-        drop_runtime(repo_name)
-        if repo_storage_path.exists():
-            import shutil
+        await _progress("cleanup", "Removing all cached repositories and indexes...", 5)
+        clear_runtimes()
+        import shutil
 
-            shutil.rmtree(repo_storage_path)
+        for cache_root in cache_roots:
+            cache_root.mkdir(parents=True, exist_ok=True)
+            for cached_repo in cache_root.iterdir():
+                if cached_repo.is_dir() and not cached_repo.is_symlink():
+                    shutil.rmtree(cached_repo)
+                else:
+                    cached_repo.unlink()
 
         await _progress("cloning", f"Cloning {repo_url}...", 15)
         repo_path = clone_repo(repo_url)
