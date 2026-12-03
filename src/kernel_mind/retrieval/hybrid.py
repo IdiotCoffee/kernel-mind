@@ -159,14 +159,14 @@ class HybridRetriever:
     # =====================================================
 
     @classmethod
-    def from_chunks(cls, chunks, embedding_model="sentence-transformers/all-MiniLM-L6-v2", device="cpu"):
+    def from_chunks(cls, chunks, embedding_model=None, device="cpu"):
         """Create HybridRetriever from chunks directly."""
         from kernel_mind.retrieval.bm25 import BM25Retriever
-        from kernel_mind.retrieval.embeddings import EmbeddingRetriever
+        from kernel_mind.retrieval.embeddings import DEFAULT_EMBEDDING_MODEL, EmbeddingRetriever
 
         embedding_retriever = EmbeddingRetriever(
             chunks=chunks,
-            model_name=embedding_model,
+            model_name=embedding_model or DEFAULT_EMBEDDING_MODEL,
             device=device,
         )
 

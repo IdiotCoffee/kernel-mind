@@ -54,6 +54,8 @@ Then open http://localhost:5173.
 
 You need Docker and [Ollama](https://ollama.com) on the host (or an OpenAI / Sarvam key entered in the UI).
 
+The embedding model (Qwen3-Embedding-0.6B) runs on an NVIDIA GPU, so the host also needs the [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html). Without an NVIDIA GPU, delete the `deploy` block in `docker-compose.yml` and everything runs on the CPU.
+
 ```bash
 # Terminal 1 — Linux: bind so containers can reach Ollama
 OLLAMA_HOST=0.0.0.0 ollama serve
@@ -94,9 +96,9 @@ uv run python scripts/chat_cli.py full-stack-fastapi-template
 
 # Full RAGAS run (needs: uv sync --extra eval, and OPENAI_API_KEY for gpt-4o-mini judge)
 
-EXPORT OPENAI_API_KEY = "sk-..."
+export OPENAI_API_KEY="sk-..."
 
-uv run python scripts/run_ragas_eval.py \
+uv run --extra eval python scripts/run_ragas_eval.py \
   --repo-id full-stack-fastapi-template \
   --repo-path repos/full-stack-fastapi-template \
   --evaluator gpt4o_mini \
@@ -106,7 +108,22 @@ uv run python scripts/run_ragas_eval.py \
 
 ## Results
 
-I evaluated on a labelled auth/workflow set for [full-stack-fastapi-template](https://github.com/fastapi/full-stack-fastapi-template) (28 questions).
+The expanded labelled benchmark is `src/kernel_mind/evaluation/datasets/repository_qa_75.json`: 47 questions about Requests and 28 auth/workflow questions about [full-stack-fastapi-template](https://github.com/fastapi/full-stack-fastapi-template). Each question includes expected symbol FQNs and a reference answer. The Requests questions are first so they can be evaluated against the Requests index with `--limit 47`.
+
+The benchmark spans two repositories, so score each corpus against its own index. For example, the local Requests slice is:
+
+```bash
+uv run --extra eval python scripts/run_ragas_eval.py \
+  --repo-id requests \
+  --repo-path repos/requests \
+  --benchmark src/kernel_mind/evaluation/datasets/repository_qa_75.json \
+  --limit 47 \
+  --evaluator gpt4o_mini \
+  --answer-provider openai \
+  --answer-model gpt-4o-mini
+```
+
+The full 75-question run needs both repository indexes and separate runs per repository. Keep the per-repository results separate when comparing them; the source code and question mix differ.
 
 ### Retrieval (my chunk-level labels)
 
@@ -117,12 +134,32 @@ I hand-labelled the expected symbol FQNs for each question, then scored what my 
 | Average precision | 0.339 |
 | Average recall    | 0.571 |
 
+These two numbers are the earlier 28-question FastAPI result, before the expanded benchmark. They are a historical reference, not a score for the 75-question set.
+
 >*Precision stays lower than recall because top‑3 almost always includes related siblings (e.g. other route handlers in the same file) that aren’t in the label set. That’s expected with a fixed‑k eval; recall is the cleaner number here.*
 
 
 ```bash
 uv run python -m kernel_mind.evaluation.benchmarks.retrieval_eval
 ```
+
+To run the retrieval ablation matrix against the 47-question Requests slice of
+the expanded benchmark (the FastAPI repository must be indexed separately):
+
+```bash
+uv run python -m kernel_mind.evaluation.benchmarks.retrieval_eval \
+  --repo-id requests \
+  --repo-path repos/requests \
+  --benchmark src/kernel_mind/evaluation/datasets/repository_qa_75.json \
+  --limit 47 \
+  --matrix
+```
+
+Current Requests results are saved in
+`src/kernel_mind/evaluation/results/retrieval_ablation_requests_47.md`. The
+matrix disables direct-callee completion so each K value is a strict cutoff;
+graph-off/on use the same K=3 cutoff. These are macro-averaged symbol-label
+precision and recall, not RAGAS context metrics.
 
 ### Answer quality (RAGAS, judge: gpt-4o-mini)
 

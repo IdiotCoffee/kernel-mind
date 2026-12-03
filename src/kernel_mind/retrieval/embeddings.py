@@ -1,3 +1,4 @@
+import os
 
 import faiss
 import numpy as np
@@ -5,26 +6,61 @@ from sentence_transformers import SentenceTransformer
 
 from kernel_mind.db.models import CodeChunk
 
+# Override with EMBEDDING_MODEL. Changing the model changes the vector size,
+# so existing indexes must be rebuilt (RepositoryRuntime.load reads the
+# model an index was built with from its manifest).
+DEFAULT_EMBEDDING_MODEL = os.getenv("EMBEDDING_MODEL", "Qwen/Qwen3-Embedding-0.6B")
+
+# Tokens per chunk the model reads. Qwen3 accepts far more, but long class
+# chunks at full length can exhaust a 6 GB laptop GPU during indexing.
+EMBEDDING_MAX_SEQ_LENGTH = 2048
+EMBEDDING_BATCH_SIZE = 8
+
+# Instruction prepended to queries (documents are encoded as-is). Models
+# not listed use their own "query" prompt, if they define one.
+QUERY_INSTRUCTIONS = {
+    "Qwen/Qwen3-Embedding-0.6B": (
+        "Instruct: Given a question about a code repository, retrieve the "
+        "functions, methods and classes that answer it\nQuery:"
+    ),
+}
+
+
+def load_embedding_model(model_name: str, device: str) -> SentenceTransformer:
+    """Load the embedding model, in half precision on the GPU."""
+    model_kwargs = {}
+    if device == "cuda":
+        import torch
+
+        model_kwargs["dtype"] = torch.float16
+
+    model = SentenceTransformer(
+        model_name,
+        device=device,
+        model_kwargs=model_kwargs,
+    )
+    if model.max_seq_length is None or model.max_seq_length > EMBEDDING_MAX_SEQ_LENGTH:
+        model.max_seq_length = EMBEDDING_MAX_SEQ_LENGTH
+    return model
+
 
 class EmbeddingRetriever:
     def __init__(
         self,
         chunks: list[CodeChunk],
-        model_name: str = "sentence-transformers/all-MiniLM-L6-v2",
+        model_name: str = DEFAULT_EMBEDDING_MODEL,
         device: str = "cpu",
         *,
         skip_encode: bool = False,
     ):
         self.chunks = chunks
         self.chunk_id_map = {idx: chunk.id for idx, chunk in enumerate(chunks)}
+        self.model_name = model_name
         # -----------------------------------
         # Load embedding model (query-time encode)
         # -----------------------------------
 
-        self.model = SentenceTransformer(
-            model_name,
-            device=device,
-        )
+        self.model = load_embedding_model(model_name, device)
 
         # -----------------------------------
         # Build semantic documents
@@ -42,8 +78,9 @@ class EmbeddingRetriever:
         # Generate embeddings
         # -----------------------------------
 
-        embeddings = self.model.encode(
+        embeddings = self.model.encode_document(
             self.documents,
+            batch_size=EMBEDDING_BATCH_SIZE,
             convert_to_numpy=True,
             normalize_embeddings=True,
             show_progress_bar=True,
@@ -81,15 +118,10 @@ class EmbeddingRetriever:
         ]
 
         # -----------------------------------
-        # Add docstring
-        # -----------------------------------
-
-        if chunk.docstring:
-            parts.append(chunk.docstring)
-
-        # -----------------------------------
         # Add code
         # -----------------------------------
+        # The docstring is not added separately: it is already part of
+        # chunk.code, and repeating it wastes the model's input budget.
 
         if chunk.code:
             parts.append(chunk.code)
@@ -113,8 +145,9 @@ class EmbeddingRetriever:
         # Encode query
         # -----------------------------------
 
-        query_embedding = self.model.encode(
+        query_embedding = self.model.encode_query(
             [query],
+            prompt=QUERY_INSTRUCTIONS.get(self.model_name),
             convert_to_numpy=True,
             normalize_embeddings=True,
         )

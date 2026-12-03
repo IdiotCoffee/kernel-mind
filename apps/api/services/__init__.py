@@ -91,7 +91,6 @@ class RepositoryIndexer:
             chunks=chunks,
             graph=graph,
             device=device,
-            embedding_model="sentence-transformers/all-MiniLM-L6-v2",
         )
 
         set_runtime(repo_name, result["runtime"])

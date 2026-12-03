@@ -1,11 +1,12 @@
 from kernel_mind.indexing.repository_runtime import RepositoryRuntime
+from kernel_mind.retrieval.embeddings import DEFAULT_EMBEDDING_MODEL
 
 
 def build_repository(
     repo_id,
     chunks,
     graph,
-    embedding_model="sentence-transformers/all-MiniLM-L6-v2",
+    embedding_model=DEFAULT_EMBEDDING_MODEL,
     device=None,
 ):
     """

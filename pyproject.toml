@@ -19,6 +19,7 @@ dependencies = [
     "rank-bm25==0.2.2",
     "sentence-transformers==5.4.1",
     "numpy==2.4.4",
+    # CUDA 12.8 build (see [tool.uv.sources]); falls back to CPU without a GPU.
     "torch==2.11.0",
 
     # Graph
@@ -77,15 +78,15 @@ exclude = [
 [tool.setuptools.package-data]
 kernel_mind = ["**/*.yaml", "**/*.yml"]
 
-# Use CPU torch wheels (avoids ~GB of CUDA/nvidia packages in Docker & local installs).
-# For GPU: change the index URL to https://download.pytorch.org/whl/cu128 (or your CUDA version).
+# CUDA torch wheels so the embedding model can run on an NVIDIA GPU (local and
+# Docker). Without a GPU, kernel_mind.utils.device falls back to the CPU.
 [[tool.uv.index]]
-name = "pytorch-cpu"
-url = "https://download.pytorch.org/whl/cpu"
+name = "pytorch-cu128"
+url = "https://download.pytorch.org/whl/cu128"
 explicit = true
 
 [tool.uv.sources]
-torch = { index = "pytorch-cpu" }
+torch = { index = "pytorch-cu128" }
 
 [tool.ruff]
 line-length = 100

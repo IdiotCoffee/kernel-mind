@@ -6,15 +6,29 @@ services:
       context: .
       dockerfile: Dockerfile.api
     network_mode: host
+    # The embedding model runs on the GPU; everything else stays on the CPU.
+    # Needs the NVIDIA Container Toolkit on the host. On a machine without an
+    # NVIDIA GPU, delete this `deploy` block and it runs entirely on the CPU.
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
     volumes:
       - ./repos:/app/repos
       - ./.kernelmind:/app/.kernelmind
+      # Reuse downloaded models instead of fetching ~3.5 GB on every fresh container.
+      - ${HOME}/.cache/huggingface:/root/.cache/huggingface
     env_file:
       - path: .env
         required: false
     environment:
       - PYTHONUNBUFFERED=1
-      - DEVICE=cpu
+      # Per-task devices (cpu|cuda|auto); see src/kernel_mind/utils/device.py.
+      - EMBEDDING_DEVICE=${EMBEDDING_DEVICE:-auto}
+      - RERANKER_DEVICE=${RERANKER_DEVICE:-cpu}
       - LLM_PROVIDER=${LLM_PROVIDER:-ollama}
       - LLM_MODEL=${LLM_MODEL:-}
       - OLLAMA_BASE_URL=${OLLAMA_BASE_URL:-http://127.0.0.1:11434}

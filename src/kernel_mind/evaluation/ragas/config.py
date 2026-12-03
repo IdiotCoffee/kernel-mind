@@ -36,5 +36,11 @@ EVAL_CONFIGS = {
     },
 }
 
+# Embedding model for answer relevancy. It compares the user's question with
+# questions the judge writes from the answer, so it needs a sentence-similarity
+# model, not a code-search one. Runs on CPU so it never competes with a local
+# judge for GPU memory.
+JUDGE_EMBEDDING_MODEL = "sentence-transformers/all-MiniLM-L6-v2"
+
 # Max chars per retrieved chunk sent to the judge (speeds NLI / precision)
 CONTEXT_CHAR_LIMIT = 1800

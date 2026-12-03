@@ -8,6 +8,7 @@ Usage:
 
 What it measures (default):
   - faithfulness: answer claims supported by retrieved context?
+  - answer relevancy: does the answer address the question that was asked?
   - context precision (no ref): retrieved chunks useful for the answer?
   - context recall: retrieved context covers the ground-truth reference?
 """
@@ -24,13 +25,17 @@ from ragas.metrics import (
     Faithfulness,
     LLMContextPrecisionWithoutReference,
     LLMContextRecall,
+    ResponseRelevancy,
 )
 from ragas.run_config import RunConfig
 
 from kernel_mind.evaluation.ragas.build_dataset import build_ragas_dataset
 from kernel_mind.evaluation.ragas.config import DEFAULT_BENCHMARK, EVAL_CONFIGS
 from kernel_mind.evaluation.ragas.generate_eval_samples import generate_eval_samples
-from kernel_mind.evaluation.ragas.provider_factory import build_evaluator
+from kernel_mind.evaluation.ragas.provider_factory import (
+    build_evaluator,
+    build_judge_embeddings,
+)
 from kernel_mind.indexing.repository_runtime import RepositoryRuntime
 from kernel_mind.utils.device import get_device
 
@@ -117,8 +122,8 @@ def _parse_args():
     )
     p.add_argument(
         "--metrics",
-        default="faithfulness,context_precision,context_recall",
-        help="Comma list: faithfulness,context_precision,context_recall",
+        default="faithfulness,answer_relevancy,context_precision,context_recall",
+        help="Comma list: faithfulness,answer_relevancy,context_precision,context_recall",
     )
     p.add_argument(
         "--max-workers",
@@ -144,6 +149,12 @@ def _parse_args():
 def _build_metrics(names: list[str], evaluator_llm):
     mapping = {
         "faithfulness": lambda: Faithfulness(llm=evaluator_llm),
+        # Needs embeddings as well as the judge: it compares the question with
+        # questions the judge generates from the answer.
+        "answer_relevancy": lambda: ResponseRelevancy(
+            llm=evaluator_llm,
+            embeddings=build_judge_embeddings(),
+        ),
         "context_precision": lambda: LLMContextPrecisionWithoutReference(llm=evaluator_llm),
         "context_recall": lambda: LLMContextRecall(llm=evaluator_llm),
     }
@@ -158,6 +169,10 @@ def _build_metrics(names: list[str], evaluator_llm):
 
 def main():
     import os
+
+    from dotenv import load_dotenv
+
+    load_dotenv()  # OPENAI_API_KEY etc. from .env; real env vars take precedence
 
     args = _parse_args()
     started = time.perf_counter()

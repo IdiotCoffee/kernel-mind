@@ -37,6 +37,12 @@ def generate_eval_samples(
     with Path(benchmark_path).open(encoding="utf-8") as f:
         benchmarks = json.load(f)
 
+    # Multi-repo benchmarks (e.g. repository_qa_75.json) tag each question
+    # with repo_id: only ask the questions about the indexed repo.
+    benchmarks = [
+        b for b in benchmarks if b.get("repo_id") in (None, runtime.repo_id)
+    ]
+
     if limit is not None:
         benchmarks = benchmarks[:limit]
 

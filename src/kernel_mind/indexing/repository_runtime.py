@@ -1,7 +1,7 @@
 import json
 
 from kernel_mind.retrieval.bm25 import BM25Retriever
-from kernel_mind.retrieval.embeddings import EmbeddingRetriever
+from kernel_mind.retrieval.embeddings import DEFAULT_EMBEDDING_MODEL, EmbeddingRetriever
 from kernel_mind.retrieval.hybrid import HybridRetriever
 from kernel_mind.retrieval.rerank import CrossEncoderReranker
 from kernel_mind.storage.manifest import build_manifest
@@ -35,7 +35,7 @@ class RepositoryRuntime:
         repo_id,
         chunks,
         graph,
-        embedding_model="sentence-transformers/all-MiniLM-L6-v2",
+        embedding_model=DEFAULT_EMBEDDING_MODEL,
         device=None,
         *,
         skip_encode: bool = False,
@@ -50,7 +50,9 @@ class RepositoryRuntime:
         self.graph = graph
 
         self.embedding_model = embedding_model
-        device = device or get_device()
+        # ``device`` is where the embedding model runs. The reranker has
+        # its own setting (RERANKER_DEVICE) and stays on the CPU by default.
+        device = device or get_device("embedding")
 
         self.device = device
 
@@ -78,7 +80,7 @@ class RepositoryRuntime:
             bm25_retriever=self.bm25_retriever,
         )
         self.reranker = CrossEncoderReranker(
-            device=device,
+            device=get_device("reranker"),
         )
 
     # =====================================================
@@ -159,10 +161,18 @@ class RepositoryRuntime:
 
         graph = load_graph(repo_id)
 
+        # Queries must be encoded with the model that built the index.
+        manifest_path = ensure_repo_dirs(repo_id) / "manifest.json"
+        embedding_model = DEFAULT_EMBEDDING_MODEL
+        if manifest_path.exists():
+            with manifest_path.open() as f:
+                embedding_model = json.load(f).get("embedding_model", embedding_model)
+
         instance = cls(
             repo_id=repo_id,
             chunks=chunks,
             graph=graph,
+            embedding_model=embedding_model,
             device=device,
             skip_encode=True,
         )
