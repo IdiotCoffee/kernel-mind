@@ -185,15 +185,16 @@ class HybridRetriever:
         self,
         query: str,
         top_k: int = 10,
+        use_bm25: bool = True,
     ) -> list[dict]:
 
         # -----------------------------------
         # BM25 retrieval
         # -----------------------------------
 
-        bm25_results = self.bm25_retriever.search(
-            query=query,
-            top_k=top_k,
+        bm25_results = (
+            self.bm25_retriever.search(query=query, top_k=top_k)
+            if use_bm25 else []
         )
 
         # -----------------------------------

@@ -161,6 +161,24 @@ matrix disables direct-callee completion so each K value is a strict cutoff;
 graph-off/on use the same K=3 cutoff. These are macro-averaged symbol-label
 precision and recall, not RAGAS context metrics.
 
+To compare BM25 and cross-encoder contributions while keeping graph expansion
+enabled, run the component ablation (four combinations, K=3 by default):
+
+```bash
+uv run python -m kernel_mind.evaluation.benchmarks.retrieval_eval \
+  --repo-id requests \
+  --repo-path repos/requests \
+  --benchmark src/kernel_mind/evaluation/datasets/repository_qa_75.json \
+  --limit 47 \
+  --component-ablation
+```
+
+This reports macro-averaged precision and recall for BM25 + cross-encoder,
+BM25 only, cross-encoder only, and neither. Graph expansion depth and node
+budget stay at their configured evaluation defaults; direct-callee completion
+is disabled for a consistent top-K cutoff. Use `--final-top-k`,
+`--expansion-depth`, or `--expansion-nodes` to change those settings.
+
 ### Answer quality (RAGAS, judge: gpt-4o-mini)
 
 | Metric | Score |

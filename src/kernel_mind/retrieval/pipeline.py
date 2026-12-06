@@ -80,6 +80,8 @@ def retrieve_context(
     expansion_nodes: int = 25,
     final_top_k: int = 15,
     callee_completion: bool = True,
+    use_bm25: bool = True,
+    use_cross_encoder: bool = True,
 ):
     """
     Full retrieval pipeline.
@@ -95,6 +97,7 @@ def retrieve_context(
     retrieval_results = runtime.hybrid_retriever.search(
         query=query,
         top_k=retrieval_top_k,
+        use_bm25=use_bm25,
     )
 
     expanded = expand_context(
@@ -111,12 +114,15 @@ def retrieve_context(
         query=query,
     )
 
-    reranked = runtime.reranker.rerank(
-        query=query,
-        candidates=ranked[:30],
-        chunk_lookup=runtime.chunk_lookup,
-        top_k=final_top_k,
-    )
+    if use_cross_encoder:
+        reranked = runtime.reranker.rerank(
+            query=query,
+            candidates=ranked[:30],
+            chunk_lookup=runtime.chunk_lookup,
+            top_k=final_top_k,
+        )
+    else:
+        reranked = ranked[:final_top_k]
 
     if callee_completion:
         reranked = complete_callees(reranked, runtime)

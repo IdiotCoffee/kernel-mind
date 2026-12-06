@@ -86,6 +86,8 @@ def run_retrieval(
     expansion_nodes: int,
     final_top_k: int,
     callee_completion: bool = True,
+    use_bm25: bool = True,
+    use_cross_encoder: bool = True,
 ):
     results = retrieve_context(
         query=question,
@@ -95,6 +97,8 @@ def run_retrieval(
         expansion_nodes=expansion_nodes,
         final_top_k=final_top_k,
         callee_completion=callee_completion,
+        use_bm25=use_bm25,
+        use_cross_encoder=use_cross_encoder,
     )
     return [item["fqn"] for item in results]
 
@@ -106,6 +110,7 @@ def parse_args():
     parser.add_argument("--benchmark", type=Path, default=DATASET_PATH)
     parser.add_argument("--limit", type=int, help="Evaluate only the first N matching questions.")
     parser.add_argument("--matrix", action="store_true", help="Run the graph and top-K configurations used in the presentation table.")
+    parser.add_argument("--component-ablation", action="store_true", help="Compare BM25 and cross-encoder on/off with graph expansion enabled.")
     parser.add_argument("--final-top-k", type=int, default=EVAL_FINAL_TOP_K)
     parser.add_argument("--expansion-depth", type=int, default=EVAL_EXPANSION_DEPTH)
     parser.add_argument("--expansion-nodes", type=int, default=EVAL_EXPANSION_NODES)
@@ -126,7 +131,14 @@ def evaluate_retrieval(args=None):
     if not dataset:
         raise SystemExit(f"No benchmark questions for repo-id '{args.repo_id}' in {args.benchmark}.")
 
-    if args.matrix:
+    if args.component_ablation:
+        cases = [
+            ("BM25 + cross-encoder", True, True),
+            ("BM25 only", True, False),
+            ("Cross-encoder only", False, True),
+            ("Neither", False, False),
+        ]
+    elif args.matrix:
         cases = [
             ("Graph expansion off", 0, EVAL_FINAL_TOP_K),
             ("Graph expansion on", EVAL_EXPANSION_DEPTH, EVAL_FINAL_TOP_K),
@@ -138,7 +150,30 @@ def evaluate_retrieval(args=None):
         cases = [("Configured retrieval", args.expansion_depth, args.final_top_k)]
 
     results_by_case = []
-    if args.matrix:
+    if args.component_ablation:
+        for name, use_bm25, use_cross_encoder in cases:
+            precision_scores, recall_scores = [], []
+            for index, sample in enumerate(dataset, start=1):
+                print(f"Scoring {name}: {index}/{len(dataset)}", flush=True)
+                ranked = run_retrieval(
+                    sample["question"],
+                    expansion_depth=args.expansion_depth,
+                    expansion_nodes=args.expansion_nodes,
+                    final_top_k=args.final_top_k,
+                    callee_completion=False,
+                    use_bm25=use_bm25,
+                    use_cross_encoder=use_cross_encoder,
+                )
+                expected = set(sample["expected_chunks"])
+                retrieved = set(ranked)
+                precision_scores.append(compute_precision(retrieved, expected))
+                recall_scores.append(compute_recall(retrieved, expected))
+            results_by_case.append((
+                name,
+                sum(precision_scores) / len(precision_scores),
+                sum(recall_scores) / len(recall_scores),
+            ))
+    elif args.matrix:
         # final_top_k only truncates the cross-encoder's ranked output. Score
         # each query once per graph setting at K=10, then use prefixes for the
         # K sweep. Disable callee completion here so each K is a true cutoff.
@@ -204,7 +239,7 @@ def evaluate_retrieval(args=None):
             print(f"Average Precision: {avg_precision:.3f}")
             print(f"Average Recall:    {avg_recall:.3f}")
 
-    if args.matrix:
+    if args.matrix or args.component_ablation:
         print(f"\nRESULTS ({len(dataset)} questions; repo={args.repo_id})")
         print(f"{'Configuration':<24} {'Precision':>10} {'Recall':>10}")
         for name, precision, recall in results_by_case:
